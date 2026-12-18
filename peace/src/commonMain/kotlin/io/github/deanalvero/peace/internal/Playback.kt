@@ -1,8 +1,11 @@
 package io.github.deanalvero.peace.internal
 
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.StateUpdater
@@ -27,6 +30,8 @@ internal abstract class Variables {
 internal class Playback(val document: CoreDocument) : Variables(), StateUpdater {
     override val scene = document.scene
     private val overrides = mutableStateMapOf<Int, Any>()
+    var revision by mutableIntStateOf(0)
+        private set
 
     private val system = mutableStateMapOf<Int, Any>()
     private val animated = mutableStateMapOf<Int, State<Float>>()
@@ -57,14 +62,19 @@ internal class Playback(val document: CoreDocument) : Variables(), StateUpdater 
     }
 
     fun clear() {
+        revision++
         overrides.clear()
         for ((id, default) in scene.defaults) if (default is TouchSpec) publish(id, null)
     }
 
     private fun put(name: String, type: Int, value: Any?) {
-        val binding = scene.names[name] ?: return
-        if (binding.type != type) return
-        if (value == null) overrides.remove(binding.id) else overrides[binding.id] = value
+        for (binding in scene.names[name].orEmpty()) {
+            if (binding.type == type) write(binding.id, value)
+        }
+    }
+
+    fun write(id: Int, value: Any?) {
+        if (value == null) overrides.remove(id) else overrides[id] = value
     }
 
     override fun setNamedLong(name: String, value: Long?) = put(name, 5, value)

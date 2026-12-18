@@ -22,7 +22,9 @@ internal enum class Op(val code: Int) {
     TextLength(156), TouchExpression(157), PathTween(158), PathCreate(159), PathAppend(160),
     ImageAttribute(171), Subtext(182), SetIntExpression(218), TouchDown(219), TouchUp(220),
     TouchCancel(225), SetFloatExpression(227), PathClipModifier(109),
-    MultiClick(83), Ripple(229), ColorAttribute(180), TextTransform(199);
+    MultiClick(83), Ripple(229), ColorAttribute(180), TextTransform(199),
+    Binary(41), MapVariable(122), State(217), FitBox(176), CollapsibleRow(230),
+    CollapsibleColumn(233), Priority(235), Marquee(228), TextInput(60);
 
     companion object {
         val byCode = entries.associateBy(Op::code)
@@ -67,7 +69,7 @@ internal class Wire(private val bytes: ByteArray) {
 
     fun buffer(limit: Int): ByteArray {
         val length = count(int(), limit)
-        if (length > bytes.size - position) fail("Truncated bitmap")
+        if (length > bytes.size - position) fail("Truncated binary payload")
         val start = position
         position += length
         return bytes.copyOfRange(start, position)

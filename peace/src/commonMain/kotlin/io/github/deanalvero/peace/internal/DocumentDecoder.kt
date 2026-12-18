@@ -6,7 +6,8 @@ internal class DocumentDecoder(bytes: ByteArray) {
     private val wire = Wire(bytes)
     private val header = wire.header()
     private val defaults = mutableMapOf<Int, Any>()
-    private val names = mutableMapOf<String, Binding>()
+    private val names = mutableMapOf<String, MutableList<Binding>>()
+    private val mappings = mutableMapOf<Int, MutableList<Mapping>>()
     private val styles = mutableMapOf<Int, Map<Int, Int>>()
     private val measurements = mutableListOf<Measurement>()
     private var bitmapPixels = 0L
@@ -15,7 +16,10 @@ internal class DocumentDecoder(bytes: ByteArray) {
 
     fun decode(): Scene {
         val root = group(0)
-        return Scene(header, root, defaults, names, styles, description, behavior, wire.systemIds, measurements)
+        return Scene(
+            header, root, defaults, names, styles, description,
+            behavior, wire.systemIds, measurements, mappings,
+        )
     }
 
     private fun checkDepth(depth: Int) {
@@ -28,8 +32,9 @@ internal class DocumentDecoder(bytes: ByteArray) {
         val family = profiles and 0x300
         val allowed = when (op) {
             Op.CoreText, Op.TextStyle, Op.AlignBy -> header.api >= 7 && family != 0
-            Op.Custom -> header.api >= 7 && family == 0x200 && profiles and 1 != 0
-            Op.Constraints, Op.Nested, Op.Flow, Op.MultiClick, Op.PathClipModifier -> header.api >= 7 && family != 0 && profiles and 1 != 0
+            Op.Custom, Op.TextInput -> header.api >= 7 && family == 0x200 && profiles and 1 != 0
+            Op.Constraints, Op.Nested, Op.Flow, Op.MultiClick, Op.PathClipModifier,
+            Op.Binary, Op.MapVariable -> header.api >= 7 && family != 0 && profiles and 1 != 0
             Op.RootBehavior -> header.api == 6 || (family != 0 && profiles and 2 != 0)
             Op.Comment -> header.api >= 7
             else -> true
@@ -60,7 +65,8 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 Op.Description -> description = int()
                 Op.RootBehavior -> behavior = RootBehavior(int(), int(), int(), int())
                 Op.Root, Op.Box, Op.Row, Op.Column, Op.Flow, Op.Canvas, Op.Text, Op.CoreText,
-                Op.Image, Op.Custom, Op.Nested -> children += node(op, depth + 1)
+                Op.Image, Op.Custom, Op.Nested, Op.TextInput, Op.State, Op.FitBox,
+                Op.CollapsibleRow, Op.CollapsibleColumn -> children += node(op, depth + 1)
 
                 Op.Content, Op.CanvasContent, Op.CanvasOperations -> {
                     if (op != Op.CanvasOperations) int()
@@ -96,6 +102,8 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 Op.Ripple -> Unit
                 Op.Click -> modifiers += Attribute.Click(actions(depth + 1))
                 Op.ClickArea -> areas += ClickArea(int(), int(), scalars(4), int())
+                Op.Priority -> modifiers += Attribute.Priority(count(int(), 1) == 1, scalar())
+                Op.Marquee -> modifiers += marquee()
                 Op.Scroll -> {
                     val horizontal = int() != 0
                     val position = scalar()
@@ -195,14 +203,28 @@ internal class DocumentDecoder(bytes: ByteArray) {
         if (op == Op.Root) return Node(Layout.Root, id, group(depth))
         int()
         when (op) {
-            Op.Row, Op.Column, Op.Flow, Op.Box -> {
+            Op.State -> {
                 val horizontal = int()
                 val vertical = int()
-                val gap = if (op == Op.Box) Scalar.Zero else scalar()
+                val indexId = int()
+                Node(Layout.State, id, group(depth), horizontal, vertical, dataId = indexId)
+            }
+            Op.TextInput -> {
+                val textId = int()
+                val options = inputOptions()
+                Node(Layout.TextInput, id, group(depth), dataId = textId, input = options)
+            }
+            Op.Row, Op.Column, Op.Flow, Op.Box, Op.FitBox, Op.CollapsibleRow, Op.CollapsibleColumn -> {
+                val horizontal = int()
+                val vertical = int()
+                val gap = if (op == Op.Box || op == Op.FitBox) Scalar.Zero else scalar()
                 val layout = when (op) {
                     Op.Row -> Layout.Row
                     Op.Column -> Layout.Column
                     Op.Flow -> Layout.Flow
+                    Op.FitBox -> Layout.FitBox
+                    Op.CollapsibleColumn -> Layout.CollapsibleColumn
+                    Op.CollapsibleRow -> Layout.CollapsibleRow
                     else -> Layout.Box
                 }
                 val items = if (op == Op.Flow) int().coerceAtLeast(1) else Int.MAX_VALUE
@@ -223,7 +245,12 @@ internal class DocumentDecoder(bytes: ByteArray) {
             }
             Op.Custom -> {
                 val config = int()
-                val properties = List(count(int(), 256)) { CustomValue(short(), short(), int()) }
+                val properties = List(count(int(), 256)) {
+                    val key = short().toShort().toInt()
+                    val type = short()
+                    val bits = if (type == 1) scalar().bits else int()
+                    CustomValue(key, type, bits)
+                }
                 Node(Layout.Custom, id, group(depth), dataId = config, properties = properties)
             }
             Op.Nested -> {
@@ -236,6 +263,20 @@ internal class DocumentDecoder(bytes: ByteArray) {
 
     private fun data(op: Op): Boolean = with(wire) {
         when (op) {
+            Op.Binary -> {
+                val id = int()
+                val type = int()
+                int()
+                val bytes = buffer(100_000)
+                if (type == 1) defaults[id] = EmbeddedDocument(bytes)
+            }
+            Op.MapVariable -> {
+                val target = int()
+                val mode = MappingMode.entries.getOrNull(byte()) ?: fail("Invalid document mapping")
+                val list = mappings.getOrPut(target) { mutableListOf() }
+                if (list.size >= 256) fail("Too many mappings for one child")
+                list += Mapping(mode, int(), int())
+            }
             Op.TextData -> defaults[int()] = text()
             Op.IntData, Op.Color -> defaults[int()] = int()
             Op.FloatExpression, Op.IntegerExpression, Op.ColorExpression,
@@ -260,7 +301,9 @@ internal class DocumentDecoder(bytes: ByteArray) {
             Op.BooleanData -> defaults[int()] = if (boolean()) 1 else 0
             Op.Named -> {
                 val binding = Binding(int(), int())
-                names[text()] = binding
+                val bindings = names.getOrPut(text()) { mutableListOf() }
+                if (bindings.size >= 256) fail("Too many bindings for one name")
+                bindings += binding
             }
             Op.TextStyle -> {
                 val fields = style()

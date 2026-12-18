@@ -30,17 +30,21 @@ internal data class Scene(
     val header: Header,
     val root: Group,
     val defaults: Map<Int, Any>,
-    val names: Map<String, Binding>,
+    val names: Map<String, List<Binding>>,
     val styles: Map<Int, Map<Int, Int>>,
     val descriptionId: Int?,
     val behavior: RootBehavior?,
     val systemIds: Set<Int> = emptySet(),
     val measurements: List<Measurement> = emptyList(),
+    val mappings: Map<Int, List<Mapping>> = emptyMap(),
 )
 
 internal data class Binding(val id: Int, val type: Int)
 internal data class RootBehavior(val scroll: Int, val alignment: Int, val sizing: Int, val mode: Int)
-internal enum class Layout { Root, Box, Row, Column, Flow, Canvas, Text, Image, Custom, Nested }
+internal enum class Layout {
+    Root, Box, Row, Column, Flow, Canvas, Text, Image, Custom, Nested,
+    State, FitBox, CollapsibleRow, CollapsibleColumn, TextInput,
+}
 
 internal data class Group(
     val modifiers: List<Attribute>,
@@ -63,6 +67,7 @@ internal data class Node(
     val scale: Int = 0,
     val alpha: Scalar = Scalar.One,
     val properties: List<CustomValue> = emptyList(),
+    val input: InputOptions? = null,
 )
 
 internal data class CustomValue(val key: Int, val type: Int, val bits: Int)
@@ -98,6 +103,11 @@ internal sealed interface Attribute {
     data class Drag(val id: Int, val spec: TouchSpec) : Attribute
     data class PathClip(val id: Int) : Attribute
     data class Animation(val millis: Int, val easing: Int, val enter: Int, val exit: Int) : Attribute
+    data class Priority(val vertical: Boolean, val value: Scalar) : Attribute
+    data class Marquee(
+        val iterations: Int, val focused: Boolean, val repeat: Int, val initial: Int,
+        val spacing: Scalar, val velocity: Float,
+    ) : Attribute
     data class Scroll(val horizontal: Boolean, val position: Scalar) : Attribute
     data class AlignBy(val line: Scalar) : Attribute
     data class Visibility(val id: Int) : Attribute

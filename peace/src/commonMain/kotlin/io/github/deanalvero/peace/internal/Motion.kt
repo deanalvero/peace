@@ -40,7 +40,7 @@ internal class Motion(
         if (wrap == null) target else target + wrap * round((from - target) / wrap)
 }
 
-private fun easing(type: Int): Easing = when (type) {
+internal fun easing(type: Int): Easing = when (type) {
     2 -> CubicBezierEasing(0.4f, 0.05f, 0.8f, 0.7f)
     3 -> CubicBezierEasing(0f, 0f, 0.2f, 0.95f)
     4 -> LinearEasing

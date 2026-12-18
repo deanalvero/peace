@@ -1,54 +1,44 @@
-This is a Kotlin Multiplatform project targeting Android, iOS, Web, Desktop (JVM), Server.
+# Peace
 
-* [/app/iosApp](./app/iosApp/iosApp) contains an iOS application. Even if you’re sharing your UI with Compose Multiplatform,
-  you need this entry point for your iOS app. This is also where you should add SwiftUI code for your project.
+A Kotlin Multiplatform + Compose Multiplatform player for a subset of the Remote Compose binary format. The same Kotlin implementation runs on Android, Desktop JVM, iOS arm64 (device and simulator), browser JS and browser Wasm. This module uses the project's existing Compose Runtime, UI and Foundation artifacts.
 
-* [/app/shared](./app/shared/src) is for code that will be shared across your Compose Multiplatform applications.
-  It contains several subfolders:
-  - [commonMain](./app/shared/src/commonMain/kotlin) is for code that’s common for all targets.
-  - Other folders are for Kotlin code that will be compiled for only the platform indicated in the folder name.
-    For example, if you want to use Apple’s CoreCrypto for the iOS part of your Kotlin app,
-    the [iosMain](./app/shared/src/iosMain/kotlin) folder would be the right place for such calls.
-    Similarly, if you want to edit the Desktop (JVM) specific part, the [jvmMain](./app/shared/src/jvmMain/kotlin)
-    folder is the appropriate location.
+## Play a document
 
-* [/core](./core/src) is for the code that will be shared between all targets in the project.
-  The most important subfolder is [commonMain](./core/src/commonMain/kotlin). If preferred, you
-  can add code to the platform-specific folders here too.
+Decode each new byte array once. Handle `DocumentException` at the loading boundary. Its `offset` identifies the byte where decoding failed. Pass a decoded document to any number of players. Each player owns its state and draws independently.
 
-* [/server](./server/src/main/kotlin) is for the Ktor server application.
+```kotlin
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import io.github.deanalvero.peace.CoreDocument
+import io.github.deanalvero.peace.RemoteDocumentPlayer
 
-### Running the apps
+@Composable
+fun Ticket(document: CoreDocument, modifier: Modifier = Modifier) {
+    RemoteDocumentPlayer(
+        document = document,
+        documentWidth = 344,
+        documentHeight = 248,
+        modifier = modifier,
+        onNamedAction = { name, _, state ->
+            if (name == "checkIn") state.setUserLocalString("label", "Checked in")
+        },
+    )
+}
+```
 
-Use the run configurations provided by the run widget in your IDE's toolbar. You can also use these commands and options:
+Use `CoreDocument.decode(bytes)` or `RemoteDocument(bytes).document`.
 
-- Android app: `./gradlew :sample:app:androidApp:assembleDebug`
-- Desktop app:
-  - Hot reload: `./gradlew :sample:app:desktopApp:hotRun --auto`
-  - Standard run: `./gradlew :sample:app:desktopApp:run`
-- Server: `./gradlew :sample:server:run`
-- Web app:
-  - Wasm target (faster, modern browsers): `./gradlew :sample:app:webApp:wasmJsBrowserDevelopmentRun`
-  - JS target (slower, supports older browsers): `./gradlew :sample:app:webApp:jsBrowserDevelopmentRun`
-- iOS app: open the [/app/iosApp](./app/iosApp) directory in Xcode and run it from there.
+The public types are in `io.github.deanalvero.peace`.
 
-### Running tests
+## Demo and checks
 
-Use the run button in your IDE's editor gutter, or run tests using Gradle tasks:
+The sample in `:sample:app:shared` loads two offline files from `composeResources/files`. They were generated with the reference RemoteComposeBuffer and checked with its Java reader.
 
-- Android tests: `./gradlew :sample:app:shared:testAndroidHostTest`
-- Desktop tests: `./gradlew :sample:app:shared:jvmTest`
-- Server tests: `./gradlew :sample:server:test`
-- Web tests:
-  - Wasm target: `./gradlew :sample:app:shared:wasmJsTest`
-  - JS target: `./gradlew :sample:app:shared:jsTest`
-- iOS tests: `./gradlew :sample:app:shared:iosSimulatorArm64Test`
+```sh
+./gradlew :peace:jvmTest :peace:jsBrowserTest :peace:wasmJsBrowserTest
+./gradlew :sample:app:desktopApp:run
+```
 
----
+## Protocol references
 
-Learn more about [Kotlin Multiplatform](https://www.jetbrains.com/help/kotlin-multiplatform-dev/get-started.html),
-[Compose Multiplatform](https://kotlinlang.org/compose-multiplatform/),
-[Kotlin/Wasm](https://kotl.in/wasm/)…
-
-We would appreciate your feedback on Compose/Web and Kotlin/Wasm in the public Slack channel [#compose-web](https://slack-chats.kotlinlang.org/c/compose-web).
-If you face any issues, please report them on [YouTrack](https://youtrack.jetbrains.com/newIssue?project=CMP).
+The wire format and behavioral reference are the supplied AndroidX Remote Compose sources, including Operations.java, Header.java, PaintBundle.java, and the embedded Compose player. AndroidX is developed by the Android Open Source Project under the [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0). No AndroidX Remote Compose artifacts are required.

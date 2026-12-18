@@ -15,11 +15,10 @@ import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
@@ -45,11 +44,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.deanalvero.peace.BitmapLoader
 import io.github.deanalvero.peace.ComposeCustomSupport
-import io.github.deanalvero.peace.CoreDocument
-import io.github.deanalvero.peace.CustomProperty
-import io.github.deanalvero.peace.RcResolver
+import io.github.deanalvero.peace.CustomComponentScope
+import io.github.deanalvero.peace.LocalCustomComponent
 import io.github.deanalvero.peace.TypefaceResolver
-import kotlin.coroutines.cancellation.CancellationException
 
 internal data class Renderer(
     val player: Playback,
@@ -60,8 +57,11 @@ internal data class Renderer(
     val bitmapLoader: BitmapLoader?,
     val typefaceResolver: TypefaceResolver?,
     val customSupport: ComposeCustomSupport?,
-    val resolver: RcResolver?,
-    val ancestors: Set<String> = emptySet(),
+    val pool: DocumentPool,
+    val ancestors: Set<DocumentSource> = emptySet(),
+    val hostCallbacks: State<Callbacks> = callbacks,
+    val input: Node? = null,
+    val probe: Boolean = false,
 ) {
     fun dimension(value: Scalar, inDp: Boolean = player.scene.header.densityMode == 2): Dp {
         val raw = player.number(value)
@@ -97,7 +97,7 @@ internal data class Renderer(
         for (area in group.areas) Area(area)
     }
 
-    private fun weight(child: Node, width: Boolean): Float {
+    fun weight(child: Node, width: Boolean): Float {
         val size = child.content.modifiers.filterIsInstance<Attribute.Size>()
             .firstOrNull { it.type == 3 && it.width == width } ?: return 0f
         return player.number(size.value)
@@ -115,7 +115,7 @@ internal data class Renderer(
     }
 
     @Composable
-    private fun Component(node: Node, start: Modifier) {
+    fun Component(node: Node, start: Modifier) {
         val group = node.content
         val visibility = group.modifiers.filterIsInstance<Attribute.Visibility>().lastOrNull()
         val flag = visibility?.let { player.int(it.id, 1) } ?: 1
@@ -175,18 +175,26 @@ internal data class Renderer(
                     if (weight > 0f) Modifier.weight(weight) else Modifier
                 }
             }
+            Layout.State -> StateLayout(node, modifier)
+            Layout.FitBox -> FitBox(node, modifier)
+            Layout.CollapsibleRow, Layout.CollapsibleColumn -> Collapsible(node, modifier, gap)
+            Layout.TextInput -> Box(modifier) {
+                val fields = copy(input = node)
+                if (group.children.isEmpty()) fields.Editor(node.dataId, Modifier)
+                else fields.Children(group)
+            }
             Layout.Text -> Label(node, modifier)
             Layout.Image -> Picture(node, modifier)
             Layout.Custom -> {
                 val plugin = customSupport
-                if (plugin == null) {
+                if (plugin == null || probe) {
                     Box(modifier) { Children(group) }
                 } else {
-                    val properties = remember(node) {
-                        node.properties.map { CustomProperty(it.key, it.type, it.bits) }
-                    }
-                    plugin.Content(player.text(node.dataId).orEmpty(), properties, modifier) {
-                        Children(group)
+                    val scope = remember(node, player, callbacks) { CustomComponentScope(player, node, callbacks) }
+                    key(scope.config) {
+                        CompositionLocalProvider(LocalCustomComponent provides scope) {
+                            plugin.Content(scope.config, scope.properties, modifier) { Children(group) }
+                        }
                     }
                 }
             }
@@ -210,6 +218,7 @@ internal data class Renderer(
 
     @Composable
     private fun measurements(node: Node): Modifier {
+        if (probe) return Modifier
         val ids = remember(player, node.id) { player.scene.measurements.filter { it.component == node.id } }
         if (ids.isEmpty()) return Modifier
         return Modifier.onGloballyPositioned { coordinates ->
@@ -248,63 +257,34 @@ internal data class Renderer(
             )
         }
     }
-
-    @Composable
-    private fun Nested(node: Node, modifier: Modifier) {
-        val url = player.text(node.dataId)
-        if (url == null || resolver == null || url in ancestors || ancestors.size >= 4) {
-            Spacer(modifier)
-            return
-        }
-        key(url, resolver) {
-            val document by produceState<CoreDocument?>(null) {
-                value = resolve { resolver.resolve(url)?.let(CoreDocument::decode) }
-            }
-            val child = document
-            if (child == null) {
-                Spacer(modifier)
-            } else {
-                val state = remember(child) { Playback(child) }
-                copy(player = state, ancestors = ancestors + url).Document(modifier)
-            }
-        }
-    }
 }
 
-private suspend fun <T> resolve(load: suspend () -> T?): T? = try {
-    load()
-} catch (cancelled: CancellationException) {
-    throw cancelled
-} catch (_: Exception) {
-    null
-}
-
-private fun bias(position: Int, end: Int): Float = when (position) {
+internal fun bias(position: Int, end: Int): Float = when (position) {
     2 -> 0f
     end -> 1f
     else -> -1f
 }
 
-private fun vertical(position: Int): Alignment.Vertical = when (position) {
+internal fun vertical(position: Int): Alignment.Vertical = when (position) {
     2 -> Alignment.CenterVertically
     5 -> Alignment.Bottom
     else -> Alignment.Top
 }
 
-private fun horizontal(position: Int): Alignment.Horizontal = when (position) {
+internal fun horizontal(position: Int): Alignment.Horizontal = when (position) {
     2 -> Alignment.CenterHorizontally
     3 -> AbsoluteAlignment.Right
     else -> AbsoluteAlignment.Left
 }
 
-private fun rowArrangement(position: Int, gap: Dp): Arrangement.Horizontal = when (position) {
+internal fun rowArrangement(position: Int, gap: Dp): Arrangement.Horizontal = when (position) {
     6 -> Arrangement.Absolute.SpaceBetween
     7 -> Arrangement.Absolute.SpaceEvenly
     8 -> Arrangement.Absolute.SpaceAround
     else -> Arrangement.Absolute.spacedBy(gap, horizontal(position))
 }
 
-private fun columnArrangement(position: Int, gap: Dp): Arrangement.Vertical = when (position) {
+internal fun columnArrangement(position: Int, gap: Dp): Arrangement.Vertical = when (position) {
     6 -> Arrangement.SpaceBetween
     7 -> Arrangement.SpaceEvenly
     8 -> Arrangement.SpaceAround

@@ -71,20 +71,25 @@ internal fun Renderer.Label(node: Node, modifier: Modifier) {
     val height = if (extra == 0f && multiplier == 1f) TextUnit.Unspecified
     else with(density) { (px * multiplier + extra).coerceIn(1f, 4096f).toSp() }
 
+    val style = TextStyle(
+        color = Color(argb),
+        fontSize = with(density) { px.toSp() },
+        fontWeight = FontWeight(weight),
+        fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+        fontFamily = font(fields[8] ?: -1, weight, italic),
+        textAlign = alignment,
+        lineHeight = height,
+        letterSpacing = number(12, 0f).coerceIn(-100f, 100f).em,
+        textDecoration = decoration,
+    )
+    if (input?.dataId == node.dataId) {
+        Editor(node.dataId, modifier, style)
+        return
+    }
     BasicText(
         text = player.text(node.dataId).orEmpty(),
         modifier = modifier,
-        style = TextStyle(
-            color = Color(argb),
-            fontSize = with(density) { px.toSp() },
-            fontWeight = FontWeight(weight),
-            fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-            fontFamily = font(fields[8] ?: -1, weight, italic),
-            textAlign = alignment,
-            lineHeight = height,
-            letterSpacing = number(12, 0f).coerceIn(-100f, 100f).em,
-            textDecoration = decoration,
-        ),
+        style = style,
         maxLines = fields[11]?.takeIf { it > 0 } ?: Int.MAX_VALUE,
         overflow = overflow,
     )

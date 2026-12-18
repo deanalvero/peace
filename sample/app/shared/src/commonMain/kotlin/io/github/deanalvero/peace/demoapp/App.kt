@@ -52,6 +52,7 @@ private enum class Sample(val title: String, val file: String) {
     Pass("Rail pass", "pass.rc"),
     Landscape("Landscape", "sunset.rc"),
     Images("Images", "light.rc"),
+    Fares("Fares", "fares.rc"),
 }
 
 private object SampleImages : BitmapLoader {
@@ -95,7 +96,12 @@ fun App() {
                                     .selectable(active, role = Role.Tab) { selected = sample },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text(sample.title, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                                Text(
+                                    sample.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    maxLines = 1,
+                                )
                             }
                         }
                     }
@@ -143,6 +149,8 @@ private fun Example(sample: Sample, debug: Boolean) {
                 modifier = Modifier.fillMaxSize(),
                 debugMode = if (debug) 1 else 0,
                 bitmapLoader = SampleImages,
+                customSupport = fareComponents,
+                rcResolver = fareDocuments,
                 onAction = { id, metadata -> lastId = "Action $id · $metadata" },
                 onNamedAction = { name, _, state ->
                     if (name == "checkIn") {
@@ -159,6 +167,7 @@ private fun Example(sample: Sample, debug: Boolean) {
                 Sample.Pass -> lastId ?: "Tap Check in to update the document."
                 Sample.Landscape -> "Scaled canvas drawing"
                 Sample.Images -> "Drag the divider to compare day and night."
+                Sample.Fares -> "Change the number of travellers or ticket class."
             },
             fontWeight = FontWeight.Medium,
         )

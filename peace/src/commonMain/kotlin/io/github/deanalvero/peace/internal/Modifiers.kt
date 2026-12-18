@@ -1,6 +1,9 @@
 package io.github.deanalvero.peace.internal
 
+import androidx.compose.foundation.MarqueeAnimationMode
+import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
@@ -46,7 +49,7 @@ import androidx.compose.ui.zIndex
 @Composable
 internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean): Modifier {
     val modifiers = group.modifiers
-    val enabled = visible && modifiers.none { it is Attribute.Semantics && !it.enabled }
+    val enabled = !probe && visible && modifiers.none { it is Attribute.Semantics && !it.enabled }
     val clicks = modifiers.filterIsInstance<Attribute.Click>()
     fun dispatch(trigger: Int) {
         clicks.forEach { if (it.trigger == trigger) player.dispatch(it.actions, callbacks.value) }
@@ -64,7 +67,15 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
             is Attribute.Offset -> result.absoluteOffset(dimension(item.x), dimension(item.y))
             is Attribute.ZIndex -> result.zIndex(player.number(item.z))
             is Attribute.Visibility, is Attribute.AlignBy, is Attribute.Drag,
-            is Attribute.Touch, is Attribute.Animation -> result
+            is Attribute.Touch, is Attribute.Animation, is Attribute.Priority -> result
+            is Attribute.Marquee -> if (probe || item.velocity == 0f) result else result.basicMarquee(
+                iterations = item.iterations,
+                animationMode = if (item.focused) MarqueeAnimationMode.WhileFocused else MarqueeAnimationMode.Immediately,
+                repeatDelayMillis = item.repeat,
+                initialDelayMillis = item.initial,
+                spacing = MarqueeSpacing(dimension(item.spacing).coerceAtLeast(0.dp)),
+                velocity = item.velocity.dp,
+            )
             is Attribute.PathClip -> result.clip(object : Shape {
                 override fun createOutline(
                     size: androidx.compose.ui.geometry.Size,

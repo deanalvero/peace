@@ -84,7 +84,7 @@ class PlayerTest {
     @Test
     fun readsNamedPayloadAtDispatchAndRestoresDefaults() {
         val player = Playback(CoreDocument.decode(interactive))
-        val id = player.scene.names.getValue("USER:label").id
+        val id = player.scene.names.getValue("USER:label").single().id
         val received = mutableListOf<Any?>()
         val callbacks = Callbacks({ _, metadata -> received += metadata }, { _, v, _ -> received += v })
         player.dispatch(

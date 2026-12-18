@@ -1,0 +1,185 @@
+package io.github.deanalvero.peace.internal
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAbsoluteAlignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
+import androidx.compose.ui.layout.Layout as ComposeLayout
+
+internal fun Wire.marquee(): Attribute.Marquee {
+    val iterations = int()
+    if (iterations < -1) fail("Invalid marquee iteration count")
+    val focused = count(int(), 1) == 1
+    fun literal(): Float = Float.fromBits(int()).takeIf { it.isFinite() } ?: fail("Non-finite marquee parameter")
+    val repeat = literal().toInt().coerceAtLeast(0)
+    val initial = literal().toInt().coerceAtLeast(0)
+    val spacing = scalar()
+    val velocity = literal().coerceIn(-100_000f, 100_000f)
+    return Attribute.Marquee(if (iterations == -1) Int.MAX_VALUE else iterations, focused, repeat, initial, spacing, velocity)
+}
+
+internal fun Playback.branch(node: Node): Int? {
+    val last = node.content.children.lastIndex
+    if (last < 0) return null
+    return int(node.dataId).coerceIn(0, last)
+}
+
+@Composable
+internal fun Renderer.StateLayout(node: Node, modifier: Modifier) {
+    val selected = player.branch(node)
+    Box(modifier, contentAlignment = Alignment.Center) {
+        if (selected != null) Alternative(node, node.content.children[selected])
+    }
+}
+
+@Composable
+private fun Renderer.Alternative(container: Node, selected: Node) {
+    val animation = container.content.modifiers.filterIsInstance<Attribute.Animation>().lastOrNull()
+    if (probe || animation == null || animation.millis == 0) {
+        key(selected) { Component(selected, Modifier) }
+    } else {
+        Crossfade(selected, animationSpec = tween(animation.millis, easing = easing(animation.easing))) {
+            Component(it, Modifier)
+        }
+    }
+}
+
+internal fun chooseFit(sizes: List<IntSize>, maxWidth: Int, maxHeight: Int): Int? {
+    val first = sizes.indexOfFirst { it.width <= maxWidth && it.height <= maxHeight }
+    return if (first >= 0) first else sizes.indices.minByOrNull { sizes[it].width }
+}
+
+private fun Renderer.candidates(node: Node) = node.content.children.filter { child ->
+    val visibility = child.content.modifiers.filterIsInstance<Attribute.Visibility>().lastOrNull()
+    val flag = visibility?.let { player.int(it.id, 1) } ?: 1
+    flag != 0 && flag and 16 == 0
+}
+
+@Composable
+internal fun Renderer.FitBox(node: Node, modifier: Modifier) {
+    val children = candidates(node)
+    val preview = remember(this) { copy(probe = true) }
+    val measureOnly = Modifier.clearAndSetSemantics {}.focusProperties {
+        canFocus = false
+        onEnter = { cancelFocusChange() }
+    }.focusGroup()
+    val alignment = BiasAbsoluteAlignment(bias(node.horizontal, 3), bias(node.vertical, 5))
+    SubcomposeLayout(modifier) { constraints ->
+        val measured = children.mapIndexed { index, child ->
+            val bounds = when (child.layout) {
+                Layout.CollapsibleRow -> Constraints(maxWidth = constraints.maxWidth)
+                Layout.CollapsibleColumn -> Constraints(maxHeight = constraints.maxHeight)
+                else -> Constraints()
+            }
+            subcompose(index) {
+                Box(measureOnly) { preview.Component(child, Modifier) }
+            }.single().measure(bounds)
+        }
+        val sizes = measured.map { IntSize(it.width, it.height) }
+        val choice = chooseFit(sizes, constraints.maxWidth, constraints.maxHeight)
+        if (choice == null) return@SubcomposeLayout layout(constraints.minWidth, constraints.minHeight) {}
+        val natural = sizes[choice]
+        val fits = natural.width <= constraints.maxWidth && natural.height <= constraints.maxHeight
+        val child = if (probe) measured[choice] else {
+            val bounds = if (fits) constraints.copy(minWidth = 0, minHeight = 0) else Constraints()
+            subcompose("content") {
+                Box(contentAlignment = alignment) { Alternative(node, children[choice]) }
+            }.single().measure(bounds)
+        }
+        val width = constraints.constrainWidth(child.width)
+        val height = constraints.constrainHeight(child.height)
+        val offset = alignment.align(IntSize(child.width, child.height), IntSize(width, height), layoutDirection)
+        layout(width, height) { child.place(offset.x, offset.y) }
+    }
+}
+
+internal fun retainedChildren(sizes: IntArray, priorities: FloatArray, available: Int, gap: Int): List<Int> {
+    val order = sizes.indices.sortedByDescending { priorities[it] }
+    var remaining = available
+    val retained = BooleanArray(sizes.size)
+    for ((rank, index) in order.withIndex()) {
+        val space = if (rank == 0) 0 else gap
+        if (remaining < space || remaining - space < sizes[index]) break
+        remaining -= space + sizes[index]
+        retained[index] = true
+    }
+    return sizes.indices.filter { retained[it] }
+}
+
+@Composable
+internal fun Renderer.Collapsible(node: Node, modifier: Modifier, gap: Dp) {
+    val column = node.layout == Layout.CollapsibleColumn
+    val children = candidates(node)
+    val across = rowArrangement(node.horizontal, gap)
+    val down = columnArrangement(node.vertical, gap)
+    ComposeLayout(
+        modifier = modifier,
+        content = {
+            for (child in children) {
+                key(child) {
+                    Box(propagateMinConstraints = true) { Component(child, Modifier) }
+                }
+            }
+        },
+    ) { measurables, constraints ->
+        val max = if (column) constraints.maxHeight else constraints.maxWidth
+        val bounded = max != Constraints.Infinity
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val n = children.size
+        val weights = FloatArray(n) { if (bounded) weight(children[it], !column).coerceAtLeast(0f) else 0f }
+        val priorities = FloatArray(n) { index ->
+            val priority = children[index].content.modifiers.filterIsInstance<Attribute.Priority>()
+                .lastOrNull { it.vertical == column }
+            priority?.let { player.number(it.value) } ?: Float.MAX_VALUE
+        }
+        val items = arrayOfNulls<Placeable>(n)
+        fun main(index: Int): Int = items[index]?.let { if (column) it.height else it.width } ?: 0
+        fun cross(index: Int): Int = items[index]?.let { if (column) it.width else it.height } ?: 0
+        for (i in 0 until n) if (weights[i] == 0f) items[i] = measurables[i].measure(loose)
+        val spacing = gap.roundToPx()
+        val indices = retainedChildren(IntArray(n, ::main), priorities, max, spacing)
+        val gaps = (indices.size - 1).coerceAtLeast(0) * spacing
+        var remaining = max - gaps - indices.sumOf(::main)
+        var weightLeft = indices.sumOf { weights[it].toDouble() }
+        for (index in indices) {
+            if (weights[index] <= 0f) continue
+            val share = (remaining * (weights[index] / weightLeft)).toInt().coerceIn(0, remaining)
+            val bounds = if (column) loose.copy(minHeight = share, maxHeight = share)
+            else loose.copy(minWidth = share, maxWidth = share)
+            items[index] = measurables[index].measure(bounds)
+            remaining -= share
+            weightLeft -= weights[index]
+        }
+        val length = indices.sumOf(::main) + gaps
+        val breadth = indices.maxOfOrNull(::cross) ?: 0
+        val width = constraints.constrainWidth(if (column) breadth else length)
+        val height = constraints.constrainHeight(if (column) length else breadth)
+        val sizes = IntArray(indices.size) { main(indices[it]) }
+        val positions = IntArray(indices.size)
+        if (column) with(down) { arrange(height, sizes, positions) }
+        else with(across) { arrange(width, sizes, layoutDirection, positions) }
+        layout(width, height) {
+            indices.forEachIndexed { order, index ->
+                val item = checkNotNull(items[index])
+                val x = if (column) horizontal(node.horizontal).align(item.width, width, layoutDirection) else positions[order]
+                val y = if (column) positions[order] else vertical(node.vertical).align(item.height, height)
+                item.place(x, y)
+            }
+        }
+    }
+}

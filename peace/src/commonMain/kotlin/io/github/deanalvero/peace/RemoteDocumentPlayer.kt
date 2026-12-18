@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.deanalvero.peace.internal.Callbacks
+import io.github.deanalvero.peace.internal.DocumentPool
 import io.github.deanalvero.peace.internal.Playback
 import io.github.deanalvero.peace.internal.Renderer
 
@@ -48,12 +49,13 @@ public fun RemoteDocumentPlayer(
 
     val density = LocalDensity.current
     val dark = isSystemInDarkTheme()
+    val pool = remember(playback, rcResolver) { DocumentPool(rcResolver) }
     val renderer = remember(
-        playback, density, dark, debugMode, bitmapLoader, typefaceResolver, customSupport, rcResolver,
+        playback, density, dark, debugMode, bitmapLoader, typefaceResolver, customSupport, pool,
     ) {
         Renderer(
             playback, density, dark, debugMode != 0, callbacks,
-            bitmapLoader, typefaceResolver, customSupport, rcResolver,
+            bitmapLoader, typefaceResolver, customSupport, pool,
         )
     }
     key(document) {

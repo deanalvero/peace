@@ -34,20 +34,29 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import io.github.deanalvero.peace.BitmapLoader
 import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.RemoteDocumentPlayer
 import kotlin.coroutines.cancellation.CancellationException
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import peace.sample.app.shared.generated.resources.Res
 
 private enum class Sample(val title: String, val file: String) {
     Pass("Rail pass", "pass.rc"),
     Landscape("Landscape", "sunset.rc"),
+    Images("Images", "light.rc"),
+}
+
+private object SampleImages : BitmapLoader {
+    override suspend fun loadBitmap(url: String): ImageBitmap? = null
+    override suspend fun decodeBitmap(bytes: ByteArray): ImageBitmap = bytes.decodeToImageBitmap()
 }
 
 private val ink = Color(0xff153d39)
@@ -133,6 +142,7 @@ private fun Example(sample: Sample, debug: Boolean) {
                 documentHeight = 248,
                 modifier = Modifier.fillMaxSize(),
                 debugMode = if (debug) 1 else 0,
+                bitmapLoader = SampleImages,
                 onAction = { id, metadata -> lastId = "Action $id · $metadata" },
                 onNamedAction = { name, _, state ->
                     if (name == "checkIn") {
@@ -148,6 +158,7 @@ private fun Example(sample: Sample, debug: Boolean) {
             when (sample) {
                 Sample.Pass -> lastId ?: "Tap Check in to update the document."
                 Sample.Landscape -> "Scaled canvas drawing"
+                Sample.Images -> "Drag the divider to compare day and night."
             },
             fontWeight = FontWeight.Medium,
         )

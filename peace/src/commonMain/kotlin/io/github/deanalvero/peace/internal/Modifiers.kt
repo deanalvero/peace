@@ -2,7 +2,7 @@ package io.github.deanalvero.peace.internal
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.absoluteOffset
@@ -23,6 +23,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -46,9 +48,10 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
     val modifiers = group.modifiers
     val enabled = visible && modifiers.none { it is Attribute.Semantics && !it.enabled }
     val clicks = modifiers.filterIsInstance<Attribute.Click>()
-    val activate = {
-        clicks.forEach { player.dispatch(it.actions, callbacks.value) }
+    fun dispatch(trigger: Int) {
+        clicks.forEach { if (it.trigger == trigger) player.dispatch(it.actions, callbacks.value) }
     }
+    val activate = { dispatch(0) }
     var result = if (visible) base else base.clearAndSetSemantics {}.graphicsLayer { alpha = 0f }
     for (item in modifiers) {
         result = when (item) {
@@ -60,7 +63,15 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
             }
             is Attribute.Offset -> result.absoluteOffset(dimension(item.x), dimension(item.y))
             is Attribute.ZIndex -> result.zIndex(player.number(item.z))
-            is Attribute.Visibility, is Attribute.AlignBy -> result
+            is Attribute.Visibility, is Attribute.AlignBy, is Attribute.Drag,
+            is Attribute.Touch, is Attribute.Animation -> result
+            is Attribute.PathClip -> result.clip(object : Shape {
+                override fun createOutline(
+                    size: androidx.compose.ui.geometry.Size,
+                    layoutDirection: androidx.compose.ui.unit.LayoutDirection,
+                    density: androidx.compose.ui.unit.Density,
+                ): Outline = Outline.Generic(player.path(item.id) ?: androidx.compose.ui.graphics.Path())
+            })
             is Attribute.Graphics -> result.then(layer(item.properties))
             is Attribute.Clip -> {
                 val corners = item.radii?.map { dimension(it).coerceAtLeast(0.dp) }
@@ -88,7 +99,13 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
             }
             is Attribute.Click -> if (item === clicks.first()) {
                 val semantics = modifiers.filterIsInstance<Attribute.Semantics>().lastOrNull()
-                result.clickable(enabled = enabled, role = roleOf(semantics?.role) ?: Role.Button, onClick = activate)
+                result.combinedClickable(
+                    enabled = enabled,
+                    role = roleOf(semantics?.role) ?: Role.Button,
+                    onLongClick = if (clicks.any { it.trigger == 1 }) ({ dispatch(1) }) else null,
+                    onDoubleClick = if (clicks.any { it.trigger == 2 }) ({ dispatch(2) }) else null,
+                    onClick = activate,
+                )
             } else result
             is Attribute.Semantics -> {
                 val properties: SemanticsPropertyReceiver.() -> Unit = {
@@ -97,7 +114,7 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
                     player.text(item.text)?.let { text = AnnotatedString(it) }
                     roleOf(item.role)?.let { role = it }
                     if (!enabled) disabled()
-                    if (enabled && clicks.isNotEmpty() && (item.mode == 1 || item.clickable)) {
+                    if (enabled && clicks.any { it.trigger == 0 } && (item.mode == 1 || item.clickable)) {
                         onClick {
                             activate()
                             true
@@ -109,7 +126,7 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
             }
         }
     }
-    return result
+    return if (enabled) result.then(gestures(group)) else result
 }
 
 private fun roleOf(value: Int?): Role? = when (value) {

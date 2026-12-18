@@ -13,7 +13,16 @@ internal enum class Op(val code: Int) {
     HostNamed(210), Visibility(211), SetInt(212), SetText(213), End(214), HostMetadata(216),
     Offset(221), SetFloat(222), ZIndex(223), Graphics(224), Scroll(226), WidthIn(231),
     HeightIn(232), Image(234), RunActions(236), AlignBy(237), CoreText(239), Flow(240), TextStyle(242),
-    Constraints(243), Semantics(250);
+    Constraints(243), Semantics(250),
+    Animation(14), ClipPath(38), ClipRect(39), DrawBitmap(44), DrawBitmapInt(66),
+    FloatExpression(81), PathData(123), DrawPath(124), DrawTweenPath(125), Scale(126),
+    Translate(127), Skew(128), Rotate(129), Save(130), Restore(131), ColorExpression(134),
+    TextFromFloat(135), TextMerge(136), IntegerExpression(144), IdList(146), FloatList(147),
+    DrawBitmapScaled(149), ComponentValue(150), TextLookup(151), TextLookupInt(153),
+    TextLength(156), TouchExpression(157), PathTween(158), PathCreate(159), PathAppend(160),
+    ImageAttribute(171), Subtext(182), SetIntExpression(218), TouchDown(219), TouchUp(220),
+    TouchCancel(225), SetFloatExpression(227), PathClipModifier(109),
+    MultiClick(83), Ripple(229), ColorAttribute(180), TextTransform(199);
 
     companion object {
         val byCode = entries.associateBy(Op::code)
@@ -47,7 +56,23 @@ internal class Wire(private val bytes: ByteArray) {
     fun short(): Int = (byte() shl 8) or byte()
     fun int(): Int = (short() shl 16) or short()
     fun long(): Long = (int().toLong() shl 32) or (int().toLong() and 0xffffffffL)
-    fun scalar(): Scalar = Scalar(int())
+    val systemIds = mutableSetOf<Int>()
+
+    fun observe(value: Scalar): Scalar {
+        value.variable?.takeIf { it in 1..35 }?.let(systemIds::add)
+        return value
+    }
+
+    fun scalar(): Scalar = observe(Scalar(int()))
+
+    fun buffer(limit: Int): ByteArray {
+        val length = count(int(), limit)
+        if (length > bytes.size - position) fail("Truncated bitmap")
+        val start = position
+        position += length
+        return bytes.copyOfRange(start, position)
+    }
+
     fun scalars(count: Int): List<Scalar> = List(count) { scalar() }
 
     fun boolean(): Boolean = when (byte()) {

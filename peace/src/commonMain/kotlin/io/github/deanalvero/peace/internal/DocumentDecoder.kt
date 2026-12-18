@@ -8,12 +8,14 @@ internal class DocumentDecoder(bytes: ByteArray) {
     private val defaults = mutableMapOf<Int, Any>()
     private val names = mutableMapOf<String, Binding>()
     private val styles = mutableMapOf<Int, Map<Int, Int>>()
+    private val measurements = mutableListOf<Measurement>()
+    private var bitmapPixels = 0L
     private var description: Int? = null
     private var behavior: RootBehavior? = null
 
     fun decode(): Scene {
         val root = group(0)
-        return Scene(header, root, defaults, names, styles, description, behavior)
+        return Scene(header, root, defaults, names, styles, description, behavior, wire.systemIds, measurements)
     }
 
     private fun checkDepth(depth: Int) {
@@ -27,7 +29,7 @@ internal class DocumentDecoder(bytes: ByteArray) {
         val allowed = when (op) {
             Op.CoreText, Op.TextStyle, Op.AlignBy -> header.api >= 7 && family != 0
             Op.Custom -> header.api >= 7 && family == 0x200 && profiles and 1 != 0
-            Op.Constraints, Op.Nested, Op.Flow -> header.api >= 7 && family != 0 && profiles and 1 != 0
+            Op.Constraints, Op.Nested, Op.Flow, Op.MultiClick, Op.PathClipModifier -> header.api >= 7 && family != 0 && profiles and 1 != 0
             Op.RootBehavior -> header.api == 6 || (family != 0 && profiles and 2 != 0)
             Op.Comment -> header.api >= 7
             else -> true
@@ -68,6 +70,30 @@ internal class DocumentDecoder(bytes: ByteArray) {
                     drawing += inner.drawing
                     areas += inner.areas
                 }
+                Op.TouchDown, Op.TouchUp, Op.TouchCancel -> modifiers += Attribute.Touch(op, actions(depth + 1))
+                Op.TouchExpression -> {
+                    val id = int()
+                    val spec = touch()
+                    defaults[id] = spec
+                    modifiers += Attribute.Drag(id, spec)
+                }
+                Op.Animation -> {
+                    int()
+                    long()
+                    val duration = Float.fromBits(int())
+                    if (duration !in 0f..3_600_000f) fail("Invalid visibility duration")
+                    val curve = int()
+                    val enter = int() and 255
+                    val exit = int() and 255
+                    if (enter > 5 || exit > 5) fail("Unsupported visibility transition")
+                    modifiers += Attribute.Animation(duration.toInt(), curve, enter, exit)
+                }
+                Op.PathClipModifier -> modifiers += Attribute.PathClip(int())
+                Op.MultiClick -> {
+                    val trigger = count(int(), 2)
+                    modifiers += Attribute.Click(actions(depth + 1), trigger)
+                }
+                Op.Ripple -> Unit
                 Op.Click -> modifiers += Attribute.Click(actions(depth + 1))
                 Op.ClickArea -> areas += ClickArea(int(), int(), scalars(4), int())
                 Op.Scroll -> {
@@ -104,6 +130,31 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 Op.Semantics -> modifiers += Attribute.Semantics(
                     int(), byte(), int(), int(), byte(), boolean(), boolean(),
                 )
+                Op.Save, Op.Restore -> drawing += DrawOp.Transform(op, emptyList())
+                Op.Translate, Op.Skew -> drawing += DrawOp.Transform(op, scalars(2))
+                Op.Rotate -> drawing += DrawOp.Transform(op, scalars(3))
+                Op.Scale, Op.ClipRect -> drawing += DrawOp.Transform(op, scalars(4))
+                Op.ClipPath -> {
+                    val packed = int()
+                    val mode = count(packed ushr 24, 2)
+                    drawing += DrawOp.Clip(packed and 0xfffff, mode == 1)
+                }
+                Op.DrawPath -> drawing += DrawOp.Path(int())
+                Op.DrawTweenPath -> drawing += DrawOp.Path(int(), Tween(int(), scalar(), scalar(), scalar()))
+                Op.DrawBitmap -> drawing += DrawOp.Bitmap(int(), null, scalars(4), int())
+                Op.DrawBitmapInt -> {
+                    val id = int()
+                    val src = List(4) { Scalar.literal(int()) }
+                    drawing += DrawOp.Bitmap(id, src, List(4) { Scalar.literal(int()) }, int())
+                }
+                Op.DrawBitmapScaled -> {
+                    val id = int()
+                    val src = scalars(4)
+                    val dst = scalars(4)
+                    val mode = count(int(), 7)
+                    val factor = scalar()
+                    drawing += DrawOp.Bitmap(id, src, dst, int(), mode, factor)
+                }
                 Op.Theme -> drawing += DrawOp.Theme(int())
                 Op.Paint -> drawing += paint()
                 Op.Rect, Op.Oval, Op.Line -> drawing += DrawOp.Shape(op, scalars(4))
@@ -187,6 +238,23 @@ internal class DocumentDecoder(bytes: ByteArray) {
         when (op) {
             Op.TextData -> defaults[int()] = text()
             Op.IntData, Op.Color -> defaults[int()] = int()
+            Op.FloatExpression, Op.IntegerExpression, Op.ColorExpression,
+            Op.TextFromFloat, Op.TextMerge, Op.TextLength, Op.Subtext, Op.TextTransform, Op.ColorAttribute,
+            Op.TextLookup, Op.TextLookupInt, Op.ImageAttribute -> defaults[int()] = formula(op)
+            Op.FloatList -> defaults[int()] = FloatList(scalars(count(int(), 4096)))
+            Op.IdList -> defaults[int()] = IdList(List(count(int(), 4096)) { int() })
+            Op.ComponentValue -> measurements += Measurement(count(int(), 7), int(), int())
+            Op.PathData -> {
+                val packed = int()
+                defaults[packed and 0xffffff] = PathData(packed ushr 24, segments())
+            }
+            Op.PathCreate -> defaults[int()] = PathData(0, mutableListOf(Segment(10, scalars(2))))
+            Op.PathAppend -> {
+                val path = defaults[int()] as? PathData ?: fail("Append to unknown path")
+                path.segments += segments()
+                if (path.segments.size > 20_000) fail("Too many path segments")
+            }
+            Op.PathTween -> defaults[int()] = PathBlend(int(), Tween(int(), scalar()))
             Op.FloatData -> defaults[int()] = scalar()
             Op.LongData -> defaults[int()] = long()
             Op.BooleanData -> defaults[int()] = if (boolean()) 1 else 0
@@ -200,10 +268,10 @@ internal class DocumentDecoder(bytes: ByteArray) {
             }
             Op.Bitmap -> {
                 val id = int()
-                int()
-                val encoding = int() ushr 16
-                if (encoding != 1 && encoding != 2) fail("Only host-resolved image references are supported")
-                defaults[id] = ImageSource(text(10_000))
+                val source = imageSource()
+                bitmapPixels += source.width.toLong() * source.height
+                if (bitmapPixels > 16_777_216) fail("Total bitmap pixel limit exceeded")
+                defaults[id] = source
             }
             else -> return false
         }
@@ -225,6 +293,8 @@ internal class DocumentDecoder(bytes: ByteArray) {
                     if (type !in -1..2) fail("Unsupported named action value type $type")
                     result += Action.Named(name, type, int())
                 }
+                Op.SetFloatExpression, Op.SetIntExpression ->
+                    result += Action.Evaluate(int(), int(), op == Op.SetIntExpression)
                 Op.SetText -> result += Action.SetText(int(), int())
                 Op.SetInt -> result += Action.SetInt(int(), int())
                 Op.SetFloat -> result += Action.SetFloat(int(), scalar())

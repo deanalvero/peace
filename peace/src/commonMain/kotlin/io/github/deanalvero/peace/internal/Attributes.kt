@@ -24,7 +24,7 @@ internal fun Wire.graphics(): Attribute.Graphics {
 internal fun Wire.legacyStyle(): Map<Int, Int> {
     val color = int()
     val fields = mutableMapOf<Int, Int>()
-    for (key in 5..8) fields[key] = int()
+    for (key in 5..8) fields[key] = if (key == 5 || key == 7) scalar().bits else int()
     val packed = int()
     fields[if (packed and 0x10000 != 0) 4 else 3] = color
     fields[9] = packed and 0xffff
@@ -39,7 +39,8 @@ internal fun Wire.style(): Map<Int, Int> {
         val key = byte()
         if (key in fields) fail("Duplicate text parameter $key")
         fields[key] = when (key) {
-            in 1..17, in 23..26 -> int()
+            5, 7, 12, 13, 14 -> scalar().bits
+            in 1..4, 6, in 8..11, in 15..17, in 23..26 -> int()
             18, 19, 22 -> if (boolean()) 1 else 0
             else -> fail("Unsupported text parameter $key")
         }
@@ -60,18 +61,45 @@ internal fun Wire.paint(): DrawOp.Paint {
         val kind = command and 0xffff
         val argument = command ushr 16
         when (kind) {
-            1, 4, 5, 6, 12, 19 -> changes += PaintChange(kind, word())
+            1, 5, 6, 12 -> changes += PaintChange(kind, observe(Scalar(word())).bits)
+            4, 19 -> changes += PaintChange(kind, word())
+            9 -> {
+                if (word() != 0) fail("Unsupported shader")
+                changes += PaintChange(kind, 0)
+            }
+            11 -> {
+                val packed = word()
+                val size = count(packed and 0xffff, 255)
+                if (size == 0) {
+                    changes += PaintChange(9, 0)
+                    continue
+                }
+                if (size < 2 || argument > 2) fail("Unsupported gradient")
+                val colors = List(size) { word() }
+                val length = word()
+                if (length != 0 && length != size) fail("Gradient stop count differs from color count")
+                val stops = List(length) { observe(Scalar(word())) }
+                val geometry = List(4 - argument) { observe(Scalar(word())) }
+                val tile = if (argument == 2) 0 else count(word(), 3)
+                val spec = Gradient(argument, packed ushr 16, colors, stops, geometry, tile)
+                changes += PaintChange(kind, 0, spec)
+            }
+            13, 20 -> {
+                changes += PaintChange(kind, word())
+                changes += PaintChange(FILTER_MODE, argument)
+            }
             7, 8, 15 -> changes += PaintChange(kind, count(argument, 2))
             16 -> {
                 changes += PaintChange(kind, word())
                 changes += PaintChange(TYPEFACE_STYLE, argument)
             }
-            10, 14, 17, 21 -> Unit
-            18 -> if (argument != 3 && argument != 29) fail("Unsupported blend mode $argument")
+            10, 14, 17, 21 -> changes += PaintChange(kind, argument)
+            18 -> changes += PaintChange(kind, count(argument, 29))
             else -> fail("Unsupported paint command $kind")
         }
     }
     return DrawOp.Paint(changes)
 }
 
+internal const val FILTER_MODE = -2
 internal const val TYPEFACE_STYLE = -1

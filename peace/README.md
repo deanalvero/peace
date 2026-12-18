@@ -1,4 +1,4 @@
-# Peace 0.1.0
+# Peace
 
 A Kotlin Multiplatform + Compose Multiplatform player for a subset of the Remote Compose binary format. The same Kotlin implementation runs on Android, Desktop JVM, iOS arm64 (device and simulator), browser JS and browser Wasm. This module uses the project's existing Compose Runtime, UI and Foundation artifacts.
 

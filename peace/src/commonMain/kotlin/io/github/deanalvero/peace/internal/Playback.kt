@@ -1,27 +1,65 @@
 package io.github.deanalvero.peace.internal
 
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.graphics.ImageBitmap
 import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.StateUpdater
 
-internal class Playback(val document: CoreDocument) : StateUpdater {
-    val scene = document.scene
+internal abstract class Variables {
+    abstract val scene: Scene
+    abstract fun raw(id: Int): Any?
+
+    fun value(id: Int): Any? = when (val source = raw(id)) {
+        is Formula -> Values(this).get(id)
+        else -> source
+    }
+
+    fun text(id: Int): String? = value(id) as? String
+    fun int(id: Int, fallback: Int = 0): Int = (value(id) as? Number)?.toInt() ?: fallback
+
+    fun number(input: Scalar, fallback: Float = 0f): Float =
+        if (input.variable == null) Float.fromBits(input.bits).takeIf { it.isFinite() } ?: fallback
+        else Values(this).number(input, fallback)
+}
+
+internal class Playback(val document: CoreDocument) : Variables(), StateUpdater {
+    override val scene = document.scene
     private val overrides = mutableStateMapOf<Int, Any>()
 
-    private val system = mutableStateMapOf<Int, Float>()
+    private val system = mutableStateMapOf<Int, Any>()
+    private val animated = mutableStateMapOf<Int, State<Float>>()
+    private val builtin = Array(36) { mutableStateOf<Any?>(null) }
+
+    init {
+        publish(10, 0f)
+        publish(28, scene.header.api.toFloat())
+    }
+
+    fun publish(id: Int, value: Any?) {
+        if (id in 1..35) builtin[id].value = value
+        else if (value == null) system.remove(id) else system[id] = value
+    }
+
+    fun animate(id: Int, state: State<Float>?) {
+        if (state == null) animated.remove(id) else animated[id] = state
+    }
 
     fun updateSize(width: Int, height: Int) {
-        system[5] = width.toFloat()
-        system[6] = height.toFloat()
+        publish(5, width.toFloat())
+        publish(6, height.toFloat())
     }
 
     fun updateDensity(density: Float, fontScale: Float) {
-        system[27] = density
-        system[33] = 14f * density * fontScale
+        publish(27, density)
+        publish(33, 14f * density * fontScale)
     }
 
-    fun clear() = overrides.clear()
+    fun clear() {
+        overrides.clear()
+        for ((id, default) in scene.defaults) if (default is TouchSpec) publish(id, null)
+    }
 
     private fun put(name: String, type: Int, value: Any?) {
         val binding = scene.names[name] ?: return
@@ -40,24 +78,19 @@ internal class Playback(val document: CoreDocument) : StateUpdater {
     override fun setUserLocalBitmap(name: String, content: ImageBitmap?) = put("USER:$name", 3, content)
     override fun setUserLocalString(stringName: String, value: String?) = put("USER:$stringName", 0, value)
 
-    fun value(id: Int): Any? = overrides[id] ?: scene.defaults[id] ?: system[id]
+    override fun raw(id: Int): Any? = overrides[id] ?: animated[id]?.value
+        ?: (if (id in 1..35) builtin[id].value else system[id]) ?: scene.defaults[id]
 
-    fun text(id: Int): String? = value(id) as? String
-    fun int(id: Int, fallback: Int = 0): Int = value(id) as? Int ?: fallback
-
-    fun number(input: Scalar, fallback: Float = 0f): Float {
-        var current = input
-        repeat(32) {
-            val id = current.variable
-                ?: return Float.fromBits(current.bits).takeIf { it.isFinite() } ?: fallback
-            when (val stored = value(id)) {
-                is Scalar -> current = stored
-                is Float -> return stored
-                is Int -> return stored.toFloat()
-                else -> return fallback
+    fun forCanvas(width: Float, height: Float): Variables {
+        if (7 !in scene.systemIds && 8 !in scene.systemIds) return this
+        return object : Variables() {
+            override val scene = this@Playback.scene
+            override fun raw(id: Int): Any? = when (id) {
+                7 -> width
+                8 -> height
+                else -> this@Playback.raw(id)
             }
         }
-        return fallback
     }
 
     fun dispatch(actions: List<Action>, callbacks: Callbacks) {
@@ -76,6 +109,10 @@ internal class Playback(val document: CoreDocument) : StateUpdater {
                         else -> null
                     }
                     callbacks.named(text(action.name).orEmpty(), payload, this)
+                }
+                is Action.Evaluate -> {
+                    val result = value(action.source) as? Number ?: continue
+                    overrides[action.id] = if (action.integer) result.toInt() else result.toFloat()
                 }
                 is Action.SetInt -> overrides[action.id] = action.value
                 is Action.SetFloat -> overrides[action.id] = number(action.value)

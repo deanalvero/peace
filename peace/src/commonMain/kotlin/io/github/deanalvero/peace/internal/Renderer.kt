@@ -8,8 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
@@ -33,6 +33,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -68,6 +71,9 @@ internal data class Renderer(
     @Composable
     fun Document(modifier: Modifier) {
         val scene = player.scene
+        player.ClockVariables()
+        player.Animations()
+        Images()
         SideEffect { player.updateDensity(density.density, density.fontScale) }
         val description = scene.descriptionId?.let(player::text) ?: scene.header.description
         val outer = if (description != null) {
@@ -108,16 +114,27 @@ internal data class Renderer(
         }
     }
 
-    @OptIn(ExperimentalLayoutApi::class)
     @Composable
     private fun Component(node: Node, start: Modifier) {
         val group = node.content
         val visibility = group.modifiers.filterIsInstance<Attribute.Visibility>().lastOrNull()
         val flag = visibility?.let { player.int(it.id, 1) } ?: 1
-        if (flag == 0 || flag and 16 != 0) return
+        val removed = flag == 0 || flag and 16 != 0
         val visible = flag == 1 || flag and 32 != 0
+        val animation = group.modifiers.filterIsInstance<Attribute.Animation>().lastOrNull()
+        if (animation != null && visibility != null) {
+            animation.Transition(!removed && visible) { Content(node, start, true) }
+        } else if (!removed) {
+            Content(node, start, visible)
+        }
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
+    private fun Content(node: Node, start: Modifier, visible: Boolean) {
+        val group = node.content
         val base = if (debug) start.border(1.dp, Color(0xAAEC407A)) else start
-        val modifier = attributes(base, group, visible)
+        val modifier = attributes(base, group, visible).then(measurements(node))
         val gap = dimension(node.gap).coerceAtLeast(0.dp)
         when (node.layout) {
             Layout.Root, Layout.Box, Layout.Canvas -> {
@@ -192,18 +209,27 @@ internal data class Renderer(
     }
 
     @Composable
-    private fun Picture(node: Node, modifier: Modifier) {
-        val source = player.value(node.dataId)
-        val bitmap = when {
-            source is ImageBitmap -> source
-            source is ImageSource && bitmapLoader != null -> key(source, bitmapLoader) {
-                val result by produceState<ImageBitmap?>(null) {
-                    value = resolve { bitmapLoader.loadBitmap(source.url) }
+    private fun measurements(node: Node): Modifier {
+        val ids = remember(player, node.id) { player.scene.measurements.filter { it.component == node.id } }
+        if (ids.isEmpty()) return Modifier
+        return Modifier.onGloballyPositioned { coordinates ->
+            for (binding in ids) {
+                val value = when (binding.kind) {
+                    0, 6 -> coordinates.size.width.toFloat()
+                    1, 7 -> coordinates.size.height.toFloat()
+                    2 -> coordinates.positionInParent().x
+                    3 -> coordinates.positionInParent().y
+                    4 -> coordinates.positionInRoot().x
+                    else -> coordinates.positionInRoot().y
                 }
-                result
+                player.publish(binding.id, value)
             }
-            else -> null
         }
+    }
+
+    @Composable
+    private fun Picture(node: Node, modifier: Modifier) {
+        val bitmap = player.value(node.dataId) as? ImageBitmap
         if (bitmap == null) {
             Spacer(modifier)
         } else {

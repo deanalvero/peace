@@ -1,0 +1,127 @@
+package io.github.deanalvero.peace.internal
+
+import kotlin.jvm.JvmInline
+
+@JvmInline
+internal value class Scalar(val bits: Int) {
+    val variable: Int?
+        get() = if ((bits and 0x7f800000) == 0x7f800000) {
+            (bits and 0x3fffff).takeIf { it != 0 }
+        } else null
+
+    companion object {
+        val Zero = Scalar(0)
+        val One = Scalar(1f.toBits())
+    }
+}
+
+internal data class Header(
+    val api: Int,
+    val width: Int,
+    val height: Int,
+    val profiles: Int,
+    val densityMode: Int,
+    val description: String?,
+)
+
+internal data class Scene(
+    val header: Header,
+    val root: Group,
+    val defaults: Map<Int, Any>,
+    val names: Map<String, Binding>,
+    val styles: Map<Int, Map<Int, Int>>,
+    val descriptionId: Int?,
+    val behavior: RootBehavior?,
+)
+
+internal data class Binding(val id: Int, val type: Int)
+internal data class RootBehavior(val scroll: Int, val alignment: Int, val sizing: Int, val mode: Int)
+internal enum class Layout { Root, Box, Row, Column, Flow, Canvas, Text, Image, Custom, Nested }
+
+internal data class Group(
+    val modifiers: List<Attribute>,
+    val children: List<Node>,
+    val drawing: List<DrawOp>,
+    val areas: List<ClickArea>,
+)
+
+internal data class Node(
+    val layout: Layout,
+    val id: Int,
+    val content: Group,
+    val horizontal: Int = 1,
+    val vertical: Int = 4,
+    val gap: Scalar = Scalar.Zero,
+    val maxItems: Int = Int.MAX_VALUE,
+    val maxLines: Int = Int.MAX_VALUE,
+    val dataId: Int = -1,
+    val text: Map<Int, Int> = emptyMap(),
+    val scale: Int = 0,
+    val alpha: Scalar = Scalar.One,
+    val properties: List<CustomValue> = emptyList(),
+)
+
+internal data class CustomValue(val key: Int, val type: Int, val bits: Int)
+internal data class ImageSource(val url: String)
+internal data class ColorSpec(val id: Int?, val rgba: List<Scalar>)
+internal data class ClickArea(
+    val id: Int,
+    val description: Int,
+    val bounds: List<Scalar>,
+    val metadata: Int,
+)
+
+internal sealed interface Attribute {
+    data class Size(val width: Boolean, val type: Int, val value: Scalar) : Attribute
+    data class Bounds(val type: Int, val min: Scalar, val max: Scalar) : Attribute
+    data class Padding(val edges: List<Scalar>) : Attribute
+    data class Offset(val x: Scalar, val y: Scalar) : Attribute
+    data class ZIndex(val z: Scalar) : Attribute
+    data class Graphics(val properties: Map<Int, Scalar>) : Attribute
+    data class Clip(val radii: List<Scalar>?) : Attribute
+    data class Surface(
+        val color: ColorSpec,
+        val shape: Int,
+        val stroke: Scalar?,
+        val radius: Scalar,
+    ) : Attribute
+    data class Click(val actions: List<Action>) : Attribute
+    data class Scroll(val horizontal: Boolean, val position: Scalar) : Attribute
+    data class AlignBy(val line: Scalar) : Attribute
+    data class Visibility(val id: Int) : Attribute
+    data class Semantics(
+        val description: Int,
+        val role: Int,
+        val text: Int,
+        val state: Int,
+        val mode: Int,
+        val enabled: Boolean,
+        val clickable: Boolean,
+    ) : Attribute
+}
+
+internal sealed interface Action {
+    data class Host(val id: Int, val metadata: Int?) : Action
+    data class Named(val name: Int, val type: Int, val value: Int) : Action
+    data class SetInt(val id: Int, val value: Int) : Action
+    data class SetFloat(val id: Int, val value: Scalar) : Action
+    data class SetText(val id: Int, val source: Int) : Action
+}
+
+internal sealed interface DrawOp {
+    data class Paint(val changes: List<PaintChange>) : DrawOp
+    data class Shape(val kind: Op, val values: List<Scalar>) : DrawOp
+    data class Theme(val value: Int) : DrawOp
+    data class Text(
+        val id: Int,
+        val start: Int,
+        val end: Int,
+        val x: Scalar,
+        val y: Scalar,
+        val rtl: Boolean,
+        val anchor: Anchor? = null,
+    ) : DrawOp
+}
+
+internal data class Anchor(val x: Scalar, val y: Scalar, val baselineRelative: Boolean)
+internal data class PaintChange(val kind: Int, val value: Int)

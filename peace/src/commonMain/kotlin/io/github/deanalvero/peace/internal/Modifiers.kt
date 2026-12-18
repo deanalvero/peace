@@ -1,0 +1,179 @@
+package io.github.deanalvero.peace.internal
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.absolutePadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.requiredHeightIn
+import androidx.compose.foundation.layout.requiredWidthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
+
+@Composable
+internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean): Modifier {
+    val modifiers = group.modifiers
+    val enabled = visible && modifiers.none { it is Attribute.Semantics && !it.enabled }
+    val clicks = modifiers.filterIsInstance<Attribute.Click>()
+    val activate = {
+        clicks.forEach { player.dispatch(it.actions, callbacks.value) }
+    }
+    var result = if (visible) base else base.clearAndSetSemantics {}.graphicsLayer { alpha = 0f }
+    for (item in modifiers) {
+        result = when (item) {
+            is Attribute.Size -> result.then(size(item))
+            is Attribute.Bounds -> result.then(bounds(item))
+            is Attribute.Padding -> {
+                val (left, top, right, bottom) = item.edges.map { dimension(it).coerceAtLeast(0.dp) }
+                result.absolutePadding(left, top, right, bottom)
+            }
+            is Attribute.Offset -> result.absoluteOffset(dimension(item.x), dimension(item.y))
+            is Attribute.ZIndex -> result.zIndex(player.number(item.z))
+            is Attribute.Visibility, is Attribute.AlignBy -> result
+            is Attribute.Graphics -> result.then(layer(item.properties))
+            is Attribute.Clip -> {
+                val corners = item.radii?.map { dimension(it).coerceAtLeast(0.dp) }
+                val shape = if (corners == null) RectangleShape else {
+                    RoundedCornerShape(corners[0], corners[1], corners[3], corners[2])
+                }
+                result.clip(shape)
+            }
+            is Attribute.Surface -> {
+                val color = color(item.color)
+                val shape = when (item.shape) {
+                    1 -> CircleShape
+                    2 -> RoundedCornerShape(dimension(item.radius).coerceAtLeast(0.dp))
+                    else -> RectangleShape
+                }
+                if (item.stroke == null) result.background(color, shape)
+                else result.border(dimension(item.stroke).coerceAtLeast(0.dp), color, shape)
+            }
+            is Attribute.Scroll -> {
+                val initial = player.number(item.position).toInt().coerceAtLeast(0)
+                val scroll = rememberScrollState(initial)
+                val limit = with(density) { 8191f.toDp() }
+                if (item.horizontal) result.widthIn(max = limit).horizontalScroll(scroll)
+                else result.heightIn(max = limit).verticalScroll(scroll)
+            }
+            is Attribute.Click -> if (item === clicks.first()) {
+                val semantics = modifiers.filterIsInstance<Attribute.Semantics>().lastOrNull()
+                result.clickable(enabled = enabled, role = roleOf(semantics?.role) ?: Role.Button, onClick = activate)
+            } else result
+            is Attribute.Semantics -> {
+                val properties: SemanticsPropertyReceiver.() -> Unit = {
+                    player.text(item.description)?.let { contentDescription = it }
+                    player.text(item.state)?.let { stateDescription = it }
+                    player.text(item.text)?.let { text = AnnotatedString(it) }
+                    roleOf(item.role)?.let { role = it }
+                    if (!enabled) disabled()
+                    if (enabled && clicks.isNotEmpty() && (item.mode == 1 || item.clickable)) {
+                        onClick {
+                            activate()
+                            true
+                        }
+                    }
+                }
+                if (item.mode == 1) result.clearAndSetSemantics(properties)
+                else result.semantics(mergeDescendants = item.mode == 2, properties = properties)
+            }
+        }
+    }
+    return result
+}
+
+private fun roleOf(value: Int?): Role? = when (value) {
+    0 -> Role.Button
+    1 -> Role.Checkbox
+    2 -> Role.Switch
+    3 -> Role.RadioButton
+    4 -> Role.Tab
+    5 -> Role.Image
+    6 -> Role.DropdownList
+    else -> null
+}
+
+private fun Renderer.color(spec: ColorSpec): Color {
+    if (spec.id != null) return Color(player.int(spec.id))
+    val (r, g, b, a) = spec.rgba.map { player.number(it).coerceIn(0f, 1f) }
+    return Color(r, g, b, a)
+}
+
+private fun Renderer.size(item: Attribute.Size): Modifier {
+    val width = item.width
+    return when (item.type) {
+        0, 6 -> {
+            val inDp = item.type == 6 || player.scene.header.densityMode == 2
+            val value = dimension(item.value, inDp).coerceAtLeast(0.dp)
+            if (width) Modifier.width(value) else Modifier.height(value)
+        }
+        1, 7, 8 -> {
+            val fraction = player.number(item.value, 1f).coerceIn(0f, 1f)
+            if (width) Modifier.fillMaxWidth(fraction) else Modifier.fillMaxHeight(fraction)
+        }
+        4, 5 -> {
+            val intrinsic = if (item.type == 4) IntrinsicSize.Min else IntrinsicSize.Max
+            if (width) Modifier.width(intrinsic) else Modifier.height(intrinsic)
+        }
+        else -> Modifier
+    }
+}
+
+private fun Renderer.bounds(item: Attribute.Bounds): Modifier {
+    fun resolve(value: Scalar): Dp = if (player.number(value) < 0) Dp.Unspecified
+    else dimension(value, player.scene.header.densityMode != 1)
+
+    val min = resolve(item.min)
+    val max = resolve(item.max)
+    return when (item.type) {
+        0 -> Modifier.widthIn(min, max)
+        1 -> Modifier.heightIn(min, max)
+        2 -> Modifier.requiredWidthIn(min, max)
+        else -> Modifier.requiredHeightIn(min, max)
+    }
+}
+
+private fun Renderer.layer(fields: Map<Int, Scalar>): Modifier = Modifier.graphicsLayer {
+    fun field(key: Int, default: Float = 0f): Float = fields[key]?.let { player.number(it, default) } ?: default
+    scaleX = field(0, 1f)
+    scaleY = field(1, 1f)
+    rotationX = field(2)
+    rotationY = field(3)
+    rotationZ = field(4)
+    transformOrigin = TransformOrigin(field(5, 0.5f), field(6, 0.5f))
+    translationX = field(7)
+    translationY = field(8)
+    shadowElevation = field(10).coerceAtLeast(0f)
+    alpha = field(11, 1f).coerceIn(0f, 1f)
+    if (12 in fields) cameraDistance = field(12, 8f).coerceAtLeast(0.01f)
+}

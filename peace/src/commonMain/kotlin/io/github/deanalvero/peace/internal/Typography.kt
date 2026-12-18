@@ -1,0 +1,91 @@
+package io.github.deanalvero.peace.internal
+
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.em
+
+internal fun Renderer.font(id: Int, weight: Int, italic: Boolean): FontFamily {
+    val name = when (id) {
+        0 -> "default"
+        1 -> "sans-serif"
+        2 -> "serif"
+        3 -> "monospace"
+        else -> player.text(id)
+    }
+    return typefaceResolver?.resolve(name, weight, italic) ?: when (name) {
+        "sans-serif" -> FontFamily.SansSerif
+        "serif" -> FontFamily.Serif
+        "monospace" -> FontFamily.Monospace
+        else -> FontFamily.Default
+    }
+}
+
+@Composable
+internal fun Renderer.Label(node: Node, modifier: Modifier) {
+    val fields = remember(node) {
+        val parent = node.text[24]?.let(player.scene.styles::get)
+        if (parent == null) node.text else parent + node.text
+    }
+    fun number(key: Int, default: Float): Float =
+        fields[key]?.let { player.number(Scalar(it), default) } ?: default
+
+    val size = number(5, 36f).coerceIn(0.1f, 1024f)
+    val inDp = player.scene.header.densityMode == 2 && fields[5]?.let { Scalar(it).variable } == null
+    val px = if (inDp) size * density.density else size
+    val weight = number(7, 400f).toInt().coerceIn(1, 1000)
+    val italic = fields[6] == 1
+    val argb = fields[4]?.takeIf { it != -1 }?.let { player.int(it) } ?: fields[3] ?: 0xff000000.toInt()
+    val alignment = when {
+        (fields[17] ?: 0) != 0 -> TextAlign.Justify
+        fields[9] == 3 -> TextAlign.Center
+        fields[9] == 2 || fields[9] == 6 -> TextAlign.Right
+        fields[9] == 4 -> TextAlign.Justify
+        else -> TextAlign.Left
+    }
+    val overflow = when (fields[10]) {
+        2 -> TextOverflow.Visible
+        3 -> TextOverflow.Ellipsis
+        4 -> TextOverflow.StartEllipsis
+        5 -> TextOverflow.MiddleEllipsis
+        else -> TextOverflow.Clip
+    }
+    val decoration = when {
+        fields[18] == 1 && fields[19] == 1 -> TextDecoration.Underline + TextDecoration.LineThrough
+        fields[18] == 1 -> TextDecoration.Underline
+        fields[19] == 1 -> TextDecoration.LineThrough
+        else -> TextDecoration.None
+    }
+    val extra = number(13, 0f)
+    val multiplier = number(14, 1f)
+    val height = if (extra == 0f && multiplier == 1f) TextUnit.Unspecified
+    else with(density) { (px * multiplier + extra).coerceIn(1f, 4096f).toSp() }
+
+    BasicText(
+        text = player.text(node.dataId).orEmpty(),
+        modifier = modifier,
+        style = TextStyle(
+            color = Color(argb),
+            fontSize = with(density) { px.toSp() },
+            fontWeight = FontWeight(weight),
+            fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+            fontFamily = font(fields[8] ?: -1, weight, italic),
+            textAlign = alignment,
+            lineHeight = height,
+            letterSpacing = number(12, 0f).coerceIn(-100f, 100f).em,
+            textDecoration = decoration,
+        ),
+        maxLines = fields[11]?.takeIf { it > 0 } ?: Int.MAX_VALUE,
+        overflow = overflow,
+    )
+}

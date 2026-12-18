@@ -3,12 +3,17 @@ package io.github.deanalvero.peace.internal
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.IntSize
 import io.github.deanalvero.peace.CoreDocument
+import io.github.deanalvero.peace.DiagnosticKind
+import io.github.deanalvero.peace.EmptyHost
+import io.github.deanalvero.peace.RemotePlayerHost
 import io.github.deanalvero.peace.StateUpdater
+import kotlin.time.Clock
 
 internal abstract class Variables {
     abstract val scene: Scene
@@ -27,8 +32,28 @@ internal abstract class Variables {
         else Values(this).number(input, fallback)
 }
 
-internal class Playback(val document: CoreDocument) : Variables(), StateUpdater {
+internal class Playback(
+    val document: CoreDocument,
+    private val parent: Playback? = null,
+    private val locals: Map<Int, Any> = emptyMap(),
+) : Variables(), StateUpdater {
+    var host: RemotePlayerHost = parent?.host ?: EmptyHost
     override val scene = document.scene
+    val componentSizes = mutableStateMapOf<Int, IntSize>()
+    private val pixels by lazy {
+        scene.defaults.mapNotNull { (id, entry) ->
+            (entry as? ImageSource)?.let { id to it.width * it.height }
+        }.toMap().toMutableMap()
+    }
+
+    fun reserveImage(id: Int, width: Int, height: Int): Boolean {
+        if (width !in 1..4096 || height !in 1..4096 || width * height > 8_388_608) return false
+        val size = width * height
+        if (pixels.values.sum() - (pixels[id] ?: 0) + size > 16_777_216) return false
+        pixels[id] = size
+        return true
+    }
+
     private val overrides = mutableStateMapOf<Int, Any>()
     var revision by mutableIntStateOf(0)
         private set
@@ -38,6 +63,8 @@ internal class Playback(val document: CoreDocument) : Variables(), StateUpdater 
     private val builtin = Array(36) { mutableStateOf<Any?>(null) }
 
     init {
+        publish(LOADED, Clock.System.now().toEpochMilliseconds())
+        publish(NOW, raw(LOADED))
         publish(10, 0f)
         publish(28, scene.header.api.toFloat())
     }
@@ -52,6 +79,7 @@ internal class Playback(val document: CoreDocument) : Variables(), StateUpdater 
     }
 
     fun updateSize(width: Int, height: Int) {
+        if (scene.bufferOwners.isNotEmpty()) componentSizes[0] = IntSize(width, height)
         publish(5, width.toFloat())
         publish(6, height.toFloat())
     }
@@ -74,6 +102,7 @@ internal class Playback(val document: CoreDocument) : Variables(), StateUpdater 
     }
 
     fun write(id: Int, value: Any?) {
+        if (parent != null && id !in locals) return parent.write(id, value)
         if (value == null) overrides.remove(id) else overrides[id] = value
     }
 
@@ -89,7 +118,7 @@ internal class Playback(val document: CoreDocument) : Variables(), StateUpdater 
     override fun setUserLocalString(stringName: String, value: String?) = put("USER:$stringName", 0, value)
 
     override fun raw(id: Int): Any? = overrides[id] ?: animated[id]?.value
-        ?: (if (id in 1..35) builtin[id].value else system[id]) ?: scene.defaults[id]
+        ?: (if (id in 1..35) builtin[id].value else system[id]) ?: locals[id] ?: parent?.raw(id) ?: scene.defaults[id]
 
     fun forCanvas(width: Float, height: Float): Variables {
         if (7 !in scene.systemIds && 8 !in scene.systemIds) return this
@@ -104,31 +133,61 @@ internal class Playback(val document: CoreDocument) : Variables(), StateUpdater 
     }
 
     fun dispatch(actions: List<Action>, callbacks: Callbacks) {
-        for (action in actions) {
-            when (action) {
-                is Action.Host -> callbacks.id(action.id, action.metadata?.let { text(it).orEmpty() })
-                is Action.Named -> {
-                    val payload = if (action.value == -1) null else when (action.type) {
-                        0 -> when (val input = value(action.value)) {
-                            is Scalar -> number(input)
-                            is Float -> input
-                            else -> 0f
-                        }
-                        1 -> int(action.value)
-                        2 -> text(action.value)
-                        else -> null
+        var remaining = 20_000
+        fun Variables.execute(block: List<Action>) {
+            for (action in block) {
+                if (--remaining < 0) return
+                when (action) {
+                    is Action.Controlled -> for (args in iterations(action.rule)) {
+                        if (--remaining < 0) return
+                        Frame(this, action.locals + args).execute(action.body)
                     }
-                    callbacks.named(text(action.name).orEmpty(), payload, this)
+                    is Action.Edit -> {
+                        val frame = Frame(this)
+                        frame.update(action.change)
+                        frame.outputs.forEach { (id, value) -> write(id, value) }
+                    }
+                    is Action.Haptic -> host.haptic(action.type)
+                    is Action.Play -> {
+                        val data = (value(action.id) as? SoundResource)?.bytes ?: byteArrayOf()
+                        val sound = scene.sounds[action.id]
+                        host.sound(
+                            action.id, data.copyOf(),
+                            sound?.let { number(it.left) } ?: 1f,
+                            sound?.let { number(it.right) } ?: 1f,
+                            sound?.let { number(it.rate) } ?: 1f,
+                            sound?.parameters?.map { number(it) }.orEmpty(),
+                        )
+                    }
+                    is Action.Message -> host.report(
+                        DiagnosticKind.Message, "${text(action.id).orEmpty()} ${number(action.value)}", action.id,
+                    )
+                    is Action.Host -> callbacks.id(action.id, action.metadata?.let { text(it).orEmpty() })
+                    is Action.Named -> {
+                        val payload = if (action.value == -1) null else when (action.type) {
+                            0 -> when (val input = value(action.value)) {
+                                is Scalar -> number(input)
+                                is Float -> input
+                                else -> 0f
+                            }
+                            1 -> int(action.value)
+                            2 -> text(action.value)
+                            else -> null
+                        }
+                        callbacks.named(text(action.name).orEmpty(), payload, this@Playback)
+                    }
+                    is Action.Evaluate -> {
+                        val result = value(action.source) as? Number ?: continue
+                        write(action.id, if (action.integer) result.toInt() else result.toFloat())
+                    }
+                    is Action.SetInt -> write(action.id, action.value)
+                    is Action.SetFloat -> write(action.id, number(action.value))
+                    is Action.SetText -> write(action.id, text(action.source).orEmpty())
                 }
-                is Action.Evaluate -> {
-                    val result = value(action.source) as? Number ?: continue
-                    overrides[action.id] = if (action.integer) result.toInt() else result.toFloat()
-                }
-                is Action.SetInt -> overrides[action.id] = action.value
-                is Action.SetFloat -> overrides[action.id] = number(action.value)
-                is Action.SetText -> overrides[action.id] = text(action.source).orEmpty()
             }
         }
+        execute(actions)
+        if (remaining < 0) host.report(DiagnosticKind.Limit, "Action budget exceeded")
     }
 }
 

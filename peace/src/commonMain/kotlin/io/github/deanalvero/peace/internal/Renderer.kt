@@ -31,8 +31,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
@@ -46,6 +46,7 @@ import io.github.deanalvero.peace.BitmapLoader
 import io.github.deanalvero.peace.ComposeCustomSupport
 import io.github.deanalvero.peace.CustomComponentScope
 import io.github.deanalvero.peace.LocalCustomComponent
+import io.github.deanalvero.peace.RemotePlayerHost
 import io.github.deanalvero.peace.TypefaceResolver
 
 internal data class Renderer(
@@ -58,10 +59,13 @@ internal data class Renderer(
     val typefaceResolver: TypefaceResolver?,
     val customSupport: ComposeCustomSupport?,
     val pool: DocumentPool,
+    val host: RemotePlayerHost,
     val ancestors: Set<DocumentSource> = emptySet(),
     val hostCallbacks: State<Callbacks> = callbacks,
     val input: Node? = null,
     val probe: Boolean = false,
+    val repeats: Int = 1,
+    val transition: ElementTransition? = null,
 ) {
     fun dimension(value: Scalar, inDp: Boolean = player.scene.header.densityMode == 2): Dp {
         val raw = player.number(value)
@@ -71,6 +75,7 @@ internal data class Renderer(
     @Composable
     fun Document(modifier: Modifier) {
         val scene = player.scene
+        Resources()
         player.ClockVariables()
         player.Animations()
         Images()
@@ -117,6 +122,19 @@ internal data class Renderer(
     @Composable
     fun Component(node: Node, start: Modifier) {
         val group = node.content
+        val program = node.program
+        if (program != null) {
+            val args = player.iterations(program.rule, 256 / repeats).toList()
+            for ((index, arguments) in args.withIndex()) {
+                key(node.id, index) {
+                    val child = remember(player, program, arguments) {
+                        Playback(player.document, player, program.locals + arguments)
+                    }
+                    copy(player = child, repeats = repeats * args.size).Children(group)
+                }
+            }
+            return
+        }
         val visibility = group.modifiers.filterIsInstance<Attribute.Visibility>().lastOrNull()
         val flag = visibility?.let { player.int(it.id, 1) } ?: 1
         val removed = flag == 0 || flag and 16 != 0
@@ -134,7 +152,11 @@ internal data class Renderer(
     private fun Content(node: Node, start: Modifier, visible: Boolean) {
         val group = node.content
         val base = if (debug) start.border(1.dp, Color(0xAAEC407A)) else start
-        val modifier = attributes(base, group, visible).then(measurements(node))
+        val animationId = node.animationId.takeUnless { it == -1 || it == 0 }
+            ?: group.modifiers.filterIsInstance<Attribute.Animation>().lastOrNull()?.id
+        val shared = if (probe || animationId == null || animationId == -1 || animationId == 0) null
+        else transition?.modifier(animationId)
+        val modifier = attributes(base.then(shared ?: Modifier), group, visible).then(measurements(node))
         val gap = dimension(node.gap).coerceAtLeast(0.dp)
         when (node.layout) {
             Layout.Root, Layout.Box, Layout.Canvas -> {
@@ -220,8 +242,10 @@ internal data class Renderer(
     private fun measurements(node: Node): Modifier {
         if (probe) return Modifier
         val ids = remember(player, node.id) { player.scene.measurements.filter { it.component == node.id } }
-        if (ids.isEmpty()) return Modifier
+        val buffers = player.scene.bufferOwners.isNotEmpty()
+        if (ids.isEmpty() && !buffers) return Modifier
         return Modifier.onGloballyPositioned { coordinates ->
+            if (buffers) player.componentSizes[node.id] = coordinates.size
             for (binding in ids) {
                 val value = when (binding.kind) {
                     0, 6 -> coordinates.size.width.toFloat()

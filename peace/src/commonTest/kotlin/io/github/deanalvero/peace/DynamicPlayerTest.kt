@@ -162,9 +162,10 @@ class DynamicPlayerTest {
 
     @Test
     fun textSlicesUseStartAndLength() {
-        val player = Playback(document(
-            byteArrayOf(102) + words(40, 6) + "abcdef".encodeToByteArray(),
-            byteArrayOf(182.toByte()) + words(41, 40, 2f.toBits(), 3f.toBits()),
+        val header = byteArrayOf(0) + words(0x048c0001, 1, 0, 1, 0x000e0004, 0x200)
+        val player = Playback(CoreDocument.decode(
+            header + byteArrayOf(102) + words(40, 6) + "abcdef".encodeToByteArray() +
+            byteArrayOf(182.toByte()) + words(41, 40, 2f.toBits(), 3f.toBits()) +
             byteArrayOf(199.toByte()) + words(42, 41, 1f.toBits(), (-1f).toBits(), 2),
         ))
         assertEquals("cde", player.text(41))

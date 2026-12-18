@@ -12,14 +12,14 @@ internal fun interface Formula {
     fun evaluate(values: Values): Any
 }
 
-internal class Values(private val player: Variables) {
+internal class Values(val variables: Variables) {
     private val resolved = mutableMapOf<Int, Any?>()
     private var depth = 0
 
     fun get(id: Int): Any? {
         if (id in resolved) return resolved[id]
         if (depth >= 32 || resolved.size >= 512) return null
-        val source = player.raw(id)
+        val source = variables.raw(id)
         if (source !is Formula && source !is Scalar) return source
         resolved[id] = null
         depth++
@@ -60,24 +60,24 @@ internal fun Wire.formula(op: Op): Formula = when (op) {
         Formula { formatNumber(it.number(source), before, after, flags) }
     }
     Op.TextMerge -> {
-        val first = int()
-        val second = int()
+        val first = id()
+        val second = id()
         Formula { (it.text(first) + it.text(second)).take(16_384) }
     }
     Op.TextLength -> {
-        val id = int()
+        val id = id()
         Formula { it.text(id).length.toFloat() }
     }
     Op.TextLookup, Op.TextLookupInt -> {
-        val list = int()
-        val index = if (op == Op.TextLookup) scalar() else Scalar.reference(int())
+        val list = id()
+        val index = if (op == Op.TextLookup) scalar() else Scalar.reference(id())
         Formula {
             val ids = it.get(list) as? IdList
             ids?.items?.getOrNull(it.number(index).toInt())?.let(it::text).orEmpty()
         }
     }
     Op.Subtext, Op.TextTransform -> {
-        val id = int()
+        val id = id()
         val from = scalar()
         val length = scalar()
         val transform = if (op == Op.TextTransform) count(int(), 5) else 0
@@ -98,12 +98,12 @@ internal fun Wire.formula(op: Op): Formula = when (op) {
         }
     }
     Op.ColorAttribute -> {
-        val source = int()
+        val source = id()
         val channel = count(short(), 6)
         Formula { colorChannel(it.int(source), channel) }
     }
     Op.ImageAttribute -> {
-        val source = int()
+        val source = id()
         val attribute = count(short(), 1)
         if (short() != 0) fail("Unsupported image arguments")
         Formula {

@@ -11,6 +11,13 @@ public class CoreDocument internal constructor(internal val scene: Scene) {
 
     public companion object {
         public fun decode(bytes: ByteArray): CoreDocument = CoreDocument(DocumentDecoder(bytes).decode())
+
+        public fun decode(bytes: ByteArray, diagnostic: (PlayerDiagnostic) -> Unit): CoreDocument = try {
+            decode(bytes)
+        } catch (failure: DocumentException) {
+            diagnostic(PlayerDiagnostic(DiagnosticKind.Decode, failure.message.orEmpty(), failure.offset))
+            throw failure
+        }
     }
 }
 

@@ -4,13 +4,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import io.github.deanalvero.peace.DiagnosticKind
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 
@@ -25,8 +29,18 @@ internal fun Wire.imageSource(): ImageSource {
         (width !in 1..4096 || height !in 1..4096 || width * height > 8_388_608)
     ) fail("Invalid bitmap dimensions")
     if (reference) return ImageSource(width, height, url = text(10_000))
-    if (encoding != 0 || packedWidth ushr 16 !in listOf(0, 1, 4)) fail("Unsupported bitmap format")
+    val type = packedWidth ushr 16
+    if (encoding !in listOf(0, 3, 4) || type !in 0..4) fail("Unsupported bitmap format")
     val data = buffer(4 * 1024 * 1024)
+    if (encoding == 3 || encoding == 4) {
+        if (data.isNotEmpty()) fail("Unexpected offscreen bitmap payload")
+        return ImageSource(width, height, rawType = -1, componentSized = encoding == 4)
+    }
+    if (type == 2 || type == 3) {
+        val stride = if (type == 2) 1 else 4
+        if (data.size != width * height * stride) fail("Invalid raw image length")
+        return ImageSource(width, height, bytes = data, rawType = type)
+    }
     fun word(start: Int): Int {
         var result = 0
         for (i in start until start + 4) result = (result shl 8) or (data[i].toInt() and 255)
@@ -38,23 +52,62 @@ internal fun Wire.imageSource(): ImageSource {
     return ImageSource(width, height, bytes = data)
 }
 
+internal fun ImageSource.pixel(index: Int): Int {
+    val data = checkNotNull(bytes)
+    if (rawType == 2) return 0xff000000.toInt() or ((data[index].toInt() and 255) * 0x10101)
+    var argb = 0
+    for (offset in 0..3) argb = argb shl 8 or (data[index * 4 + offset].toInt() and 255)
+    return argb
+}
+
+private fun ImageSource.rawBitmap(width: Int, height: Int): ImageBitmap {
+    val bitmap = ImageBitmap(width, height)
+    if (rawType == -1) return bitmap
+    val canvas = Canvas(bitmap)
+    val paint = Paint().apply { isAntiAlias = false }
+    for (y in 0 until height) {
+        var x = 0
+        while (x < width) {
+            val from = x
+            val argb = pixel(y * width + x++)
+            while (x < width && pixel(y * width + x) == argb) x++
+            paint.color = Color(argb)
+            canvas.drawRect(from.toFloat(), y.toFloat(), x.toFloat(), y + 1f, paint)
+        }
+    }
+    bitmap.prepareToDraw()
+    return bitmap
+}
+
 @Composable
 internal fun Renderer.Images() {
     for ((id, source) in player.scene.defaults) {
         if (source !is ImageSource) continue
         key(id) {
-            LaunchedEffect(player, bitmapLoader, source) {
+            val size = if (source.componentSized) {
+                val owner = player.scene.bufferOwners[id] ?: 0
+                val component = player.int(owner).takeIf { it != 0 } ?: owner
+                player.componentSizes[component]
+            } else null
+            LaunchedEffect(player, bitmapLoader, source, host, size) {
                 player.publish(id, null)
-                val loader = bitmapLoader ?: return@LaunchedEffect
                 val image = try {
-                    if (source.url != null) loader.loadBitmap(source.url)
-                    else source.bytes?.let { loader.decodeBitmap(it.copyOf()) }
+                    when {
+                        source.rawType != 0 -> {
+                            val width = size?.width ?: source.width
+                            val height = size?.height ?: source.height
+                            if (player.reserveImage(id, width, height)) source.rawBitmap(width, height) else null
+                        }
+                        source.url != null -> bitmapLoader?.loadBitmap(source.url)
+                        else -> source.bytes?.let { bitmapLoader?.decodeBitmap(it.copyOf()) }
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     null
                 }
                 if (image != null) player.publish(id, image)
+                else host.report(DiagnosticKind.Resource, "Bitmap unavailable", id)
             }
         }
     }

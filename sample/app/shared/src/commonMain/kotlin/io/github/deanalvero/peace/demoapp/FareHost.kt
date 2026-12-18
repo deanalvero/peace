@@ -24,10 +24,9 @@ import androidx.compose.ui.unit.dp
 import io.github.deanalvero.peace.CustomContent
 import io.github.deanalvero.peace.RcResolver
 import io.github.deanalvero.peace.customComponents
-import peace.sample.app.shared.generated.resources.Res
 
 internal val fareDocuments = RcResolver { url ->
-    if (url == "sample:coach") Res.readBytes("files/coach.rc") else null
+    if (url == "sample:coach") coachDocument() else null
 }
 
 private val travellers: CustomContent = { modifier, children ->

@@ -49,10 +49,8 @@ internal fun Playback.updateTime(now: Instant) {
     val year = date.dropLast(6).toInt()
     val month = date.takeLast(5).take(2).toInt()
     val day = date.takeLast(2).toInt()
-    val leap = month > 2 && year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
-    val offset = intArrayOf(0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)[month - 1]
     publish(9, month.toFloat())
     publish(12, day.toFloat())
-    publish(34, (day + offset + if (leap) 1 else 0).toFloat())
+    publish(34, dayOfYear(year, month, day).toFloat())
     publish(35, year.toFloat())
 }

@@ -1,12 +1,14 @@
 package io.github.deanalvero.peace.internal
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.MarqueeAnimationMode
 import androidx.compose.foundation.MarqueeSpacing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.absolutePadding
@@ -18,17 +20,16 @@ import androidx.compose.foundation.layout.requiredHeightIn
 import androidx.compose.foundation.layout.requiredWidthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
@@ -51,6 +52,7 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
     val modifiers = group.modifiers
     val enabled = !probe && visible && modifiers.none { it is Attribute.Semantics && !it.enabled }
     val clicks = modifiers.filterIsInstance<Attribute.Click>()
+    val ripple = if (enabled && Attribute.Ripple in modifiers) remember { MutableInteractionSource() } else null
     fun dispatch(trigger: Int) {
         clicks.forEach { if (it.trigger == trigger) player.dispatch(it.actions, callbacks.value) }
     }
@@ -58,6 +60,9 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
     var result = if (visible) base else base.clearAndSetSemantics {}.graphicsLayer { alpha = 0f }
     for (item in modifiers) {
         result = when (item) {
+            is Attribute.ContentDrawing -> result.then(drawContentModifier(item.group))
+            is Attribute.Compute -> result.then(computedBounds(item))
+            Attribute.Ripple -> if (ripple == null) result else result.indication(ripple, LocalIndication.current)
             is Attribute.Size -> result.then(size(item))
             is Attribute.Bounds -> result.then(bounds(item))
             is Attribute.Padding -> {
@@ -101,16 +106,12 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
                 if (item.stroke == null) result.background(color, shape)
                 else result.border(dimension(item.stroke).coerceAtLeast(0.dp), color, shape)
             }
-            is Attribute.Scroll -> {
-                val initial = player.number(item.position).toInt().coerceAtLeast(0)
-                val scroll = rememberScrollState(initial)
-                val limit = with(density) { 8191f.toDp() }
-                if (item.horizontal) result.widthIn(max = limit).horizontalScroll(scroll)
-                else result.heightIn(max = limit).verticalScroll(scroll)
-            }
+            is Attribute.Scroll -> result.then(scrolling(item))
             is Attribute.Click -> if (item === clicks.first()) {
                 val semantics = modifiers.filterIsInstance<Attribute.Semantics>().lastOrNull()
                 result.combinedClickable(
+                    interactionSource = ripple,
+                    indication = if (ripple == null) LocalIndication.current else null,
                     enabled = enabled,
                     role = roleOf(semantics?.role) ?: Role.Button,
                     onLongClick = if (clicks.any { it.trigger == 1 }) ({ dispatch(1) }) else null,
@@ -137,7 +138,7 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
             }
         }
     }
-    return if (enabled) result.then(gestures(group)) else result
+    return if (enabled) result.then(gestures(group, ripple.takeIf { clicks.isEmpty() })) else result
 }
 
 private fun roleOf(value: Int?): Role? = when (value) {

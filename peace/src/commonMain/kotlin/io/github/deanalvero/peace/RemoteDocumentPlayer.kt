@@ -49,13 +49,14 @@ public fun RemoteDocumentPlayer(
 
     val density = LocalDensity.current
     val dark = isSystemInDarkTheme()
+    val host = LocalRemotePlayerHost.current
     val pool = remember(playback, rcResolver) { DocumentPool(rcResolver) }
     val renderer = remember(
-        playback, density, dark, debugMode, bitmapLoader, typefaceResolver, customSupport, pool,
+        playback, density, dark, debugMode, bitmapLoader, typefaceResolver, customSupport, pool, host,
     ) {
         Renderer(
             playback, density, dark, debugMode != 0, callbacks,
-            bitmapLoader, typefaceResolver, customSupport, pool,
+            bitmapLoader, typefaceResolver, customSupport, pool, host,
         )
     }
     key(document) {

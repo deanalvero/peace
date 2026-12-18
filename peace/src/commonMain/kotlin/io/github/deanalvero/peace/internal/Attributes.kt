@@ -39,13 +39,20 @@ internal fun Wire.style(): Map<Int, Int> {
         val key = byte()
         if (key in fields) fail("Duplicate text parameter $key")
         fields[key] = when (key) {
-            5, 7, 12, 13, 14 -> scalar().bits
-            in 1..4, 6, in 8..11, in 15..17, in 23..26 -> int()
+            5, 7, 12, 13, 14, 25, 26 -> scalar().bits
+            20, 21 -> {
+                val length = count(short(), 64)
+                repeat(length) { index ->
+                    fields[key * 100 + index] = if (key == 20) id() else scalar().bits
+                }
+                length
+            }
+            in 1..4, 6, in 8..11, in 15..17, in 23..24 -> int()
             18, 19, 22 -> if (boolean()) 1 else 0
             else -> fail("Unsupported text parameter $key")
         }
     }
-    if (fields[22] == 1) fail("Auto-sized text is unsupported")
+    if (fields[20] != fields[21]) fail("Mismatched font axes")
     return fields
 }
 

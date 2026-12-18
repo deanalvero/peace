@@ -1,6 +1,7 @@
 package io.github.deanalvero.peace.internal
 
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -9,6 +10,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.Hyphens
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -16,6 +19,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.em
 
 internal fun Renderer.font(id: Int, weight: Int, italic: Boolean): FontFamily {
+    (player.raw(id) as? FontFamily)?.let { return it }
     val name = when (id) {
         0 -> "default"
         1 -> "sans-serif"
@@ -43,8 +47,14 @@ internal fun Renderer.Label(node: Node, modifier: Modifier) {
     val size = number(5, 36f).coerceIn(0.1f, 1024f)
     val inDp = player.scene.header.densityMode == 2 && fields[5]?.let { Scalar(it).variable } == null
     val px = if (inDp) size * density.density else size
-    val weight = number(7, 400f).toInt().coerceIn(1, 1000)
-    val italic = fields[6] == 1
+    val axes = buildMap {
+        repeat(fields[20] ?: 0) { index ->
+            val tag = fields[2000 + index]?.let(player::text)
+            if (tag != null) put(tag, number(2100 + index, 0f))
+        }
+    }
+    val weight = (axes["wght"] ?: number(7, 400f)).toInt().coerceIn(1, 1000)
+    val italic = fields[6] == 1 || (axes["ital"] ?: 0f) >= 0.5f
     val argb = fields[4]?.takeIf { it != -1 }?.let { player.int(it) } ?: fields[3] ?: 0xff000000.toInt()
     val alignment = when {
         (fields[17] ?: 0) != 0 -> TextAlign.Justify
@@ -76,7 +86,14 @@ internal fun Renderer.Label(node: Node, modifier: Modifier) {
         fontSize = with(density) { px.toSp() },
         fontWeight = FontWeight(weight),
         fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-        fontFamily = font(fields[8] ?: -1, weight, italic),
+        fontFamily = if (axes.isEmpty()) font(fields[8] ?: -1, weight, italic)
+        else host.variableFont(fields[8] ?: -1, axes) ?: font(fields[8] ?: -1, weight, italic),
+        lineBreak = when (fields[15]) {
+            1 -> LineBreak.Paragraph
+            2 -> LineBreak.Heading
+            else -> LineBreak.Simple
+        },
+        hyphens = if ((fields[16] ?: 0) > 0) Hyphens.Auto else Hyphens.None,
         textAlign = alignment,
         lineHeight = height,
         letterSpacing = number(12, 0f).coerceIn(-100f, 100f).em,
@@ -86,7 +103,14 @@ internal fun Renderer.Label(node: Node, modifier: Modifier) {
         Editor(node.dataId, modifier, style)
         return
     }
+    val autoSize = if (fields[22] == 1) with(density) {
+        val scale = if (inDp) this.density else 1f
+        val maximum = number(26, size).takeIf { it > 0f }?.coerceIn(1f, 1024f) ?: size.coerceAtLeast(1f)
+        val minimum = number(25, 1f).coerceIn(1f, maximum)
+        TextAutoSize.StepBased((minimum * scale).toSp(), (maximum * scale).toSp(), scale.toSp())
+    } else null
     BasicText(
+        autoSize = autoSize,
         text = player.text(node.dataId).orEmpty(),
         modifier = modifier,
         style = style,

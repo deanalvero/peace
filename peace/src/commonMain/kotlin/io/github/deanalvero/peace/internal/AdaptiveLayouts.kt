@@ -1,7 +1,13 @@
 package io.github.deanalvero.peace.internal
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -53,8 +59,16 @@ private fun Renderer.Alternative(container: Node, selected: Node) {
     if (probe || animation == null || animation.millis == 0) {
         key(selected) { Component(selected, Modifier) }
     } else {
-        Crossfade(selected, animationSpec = tween(animation.millis, easing = easing(animation.easing))) {
-            Component(it, Modifier)
+        val spec = tween<Float>(animation.millis, easing = easing(animation.easing))
+        SharedTransitionLayout {
+            val scope = this
+            AnimatedContent(
+                targetState = selected,
+                transitionSpec = { fadeIn(spec) togetherWith fadeOut(spec) },
+                contentAlignment = Alignment.Center,
+            ) { child ->
+                copy(transition = ElementTransition(scope, this, animation)).Component(child, Modifier)
+            }
         }
     }
 }
@@ -181,5 +195,19 @@ internal fun Renderer.Collapsible(node: Node, modifier: Modifier, gap: Dp) {
                 item.place(x, y)
             }
         }
+    }
+}
+
+internal class ElementTransition(
+    private val shared: SharedTransitionScope,
+    private val visibility: AnimatedVisibilityScope,
+    private val spec: Attribute.Animation,
+) {
+    @Composable
+    fun modifier(id: Int): Modifier = with(shared) {
+        Modifier.sharedBounds(
+            rememberSharedContentState(id), visibility,
+            boundsTransform = { _, _ -> tween(spec.motionMillis, easing = easing(spec.motionEasing)) },
+        )
     }
 }

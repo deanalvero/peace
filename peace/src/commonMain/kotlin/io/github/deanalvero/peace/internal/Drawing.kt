@@ -2,7 +2,10 @@ package io.github.deanalvero.peace.internal
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -12,9 +15,11 @@ import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -28,6 +33,8 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.unit.Density
+import kotlin.math.atan2
 
 private class BrushState {
     var color = Color.Black
@@ -92,61 +99,234 @@ private class BrushState {
     }
 }
 
+private class History {
+    val conditions = mutableMapOf<Program, Pair<Float, Float>>()
+    val impulses = mutableSetOf<Program>()
+    val particles = mutableMapOf<ParticleSource, ParticleState>()
+}
+
 @Composable
 internal fun Renderer.Background(group: Group, modifier: Modifier) {
     if (group.drawing.isEmpty()) return
-    val measurer = if (group.drawing.any { it is DrawOp.Text }) rememberTextMeasurer() else null
+    val measurer = rememberTextMeasurer()
+    val history = remember(player, player.revision, group) { History() }
+    if (!probe && group.drawing.any { it is DrawOp.Measure }) {
+        val brush = BrushState()
+        val frame = Frame(player)
+        for (operation in group.drawing) {
+            when (operation) {
+                is DrawOp.Paint -> operation.changes.forEach { brush.apply(it, frame) }
+                is DrawOp.Measure -> frame.outputs[operation.id] = density.measure(operation, frame, brush, this, measurer)
+                else -> Unit
+            }
+        }
+        SideEffect { frame.outputs.forEach { (id, value) -> player.publish(id, value) } }
+    }
     val descriptions = group.drawing.filterIsInstance<DrawOp.Bitmap>().mapNotNull { player.text(it.description) }
     val accessible = if (descriptions.isEmpty()) modifier else modifier.semantics {
         contentDescription = descriptions.joinToString()
     }
     Canvas(accessible) {
-        val values = player.forCanvas(size.width, size.height)
-        val brush = BrushState()
-        val canvas = drawContext.canvas
+        val frame = Frame(player.forCanvas(size.width, size.height))
+        Painter(this@Background, history, measurer).render(this, group.drawing, frame)
+    }
+}
+
+@Composable
+internal fun Renderer.drawContentModifier(group: Group): Modifier {
+    val measurer = rememberTextMeasurer()
+    val history = remember(player, player.revision, group) { History() }
+    return Modifier.drawWithContent {
+        val frame = Frame(player.forCanvas(size.width, size.height))
+        Painter(this@drawContentModifier, history, measurer) { drawContent() }.render(this, group.drawing, frame)
+    }
+}
+
+private class Painter(
+    val renderer: Renderer,
+    val history: History,
+    val measurer: TextMeasurer,
+    val content: () -> Unit = {},
+) {
+    private var remaining = 40_000
+    private val brush = BrushState()
+    private var active = true
+    private val targets = mutableSetOf<Int>()
+
+    fun render(scope: DrawScope, commands: List<DrawOp>, values: Frame, level: Int = 0): Unit = with(scope) {
+        if (level >= 32 || remaining <= 0) return@with
         var depth = 0
-        var active = true
+        val canvas = drawContext.canvas
         canvas.save()
         try {
-            for (op in group.drawing) {
+            var cursor = 0
+            while (cursor < commands.size && --remaining >= 0) {
+                val op = commands[cursor++]
                 if (op is DrawOp.Theme) {
                     active = when (op.value) {
-                        -2 -> dark
-                        -3 -> !dark
+                        -2 -> renderer.dark
+                        -3 -> !renderer.dark
                         else -> true
                     }
-                } else if (active) {
-                    when (op) {
-                        is DrawOp.Paint -> op.changes.forEach { brush.apply(it, values) }
-                        is DrawOp.Shape -> shape(op, brush, values)
-                        is DrawOp.Text -> if (measurer != null) label(op, brush, measurer, this@Background, values)
-                        is DrawOp.Bitmap -> bitmap(op, values, brush.alpha, brush.filter, brush.blend, brush.quality)
-                        is DrawOp.Path -> values.path(op.id, op.tween)?.let { path ->
-                            brush.styles { style ->
-                                drawPath(path, brush.paint, brush.alpha, style, brush.filter, brush.blend)
-                            }
+                    continue
+                }
+                if (op is DrawOp.Target && op.id != 0) {
+                    val start = cursor
+                    var nested = 1
+                    while (cursor < commands.size && nested > 0) {
+                        val item = commands[cursor++]
+                        if (item is DrawOp.Target) nested += if (item.id == 0) -1 else 1
+                    }
+                    if (!active || nested != 0 || op.id in targets) continue
+                    val target = values.value(op.id) as? ImageBitmap ?: continue
+                    val definition = values.scene.defaults[op.id] as? ImageSource ?: continue
+                    if (definition.rawType != -1) continue
+                    targets += op.id
+                    CanvasDrawScope().draw(
+                        this, layoutDirection, androidx.compose.ui.graphics.Canvas(target),
+                        Size(target.width.toFloat(), target.height.toFloat()),
+                    ) {
+                        if (op.mode and 1 == 0) drawRect(if (op.mode and 2 != 0) Color.Transparent else Color(op.color), blendMode = BlendMode.Src)
+                        render(this, commands.subList(start, cursor - 1), values, level + 1)
+                    }
+                    targets -= op.id
+                    continue
+                }
+                if (!active) continue
+                when (op) {
+                    is DrawOp.Target, is DrawOp.Theme -> Unit
+                    DrawOp.Content -> content()
+                    is DrawOp.Run -> run(scope, op.program, values, level)
+                    is DrawOp.Simulate -> {
+                        val source = values.value(op.step.source) as? ParticleSource ?: continue
+                        val state = history.particles.getOrPut(source) { ParticleState(source) }
+                        state.advance(values, op.step) { frame ->
+                            if (--remaining >= 0) render(scope, op.body.drawing, frame, level + 1)
                         }
-                        is DrawOp.Clip -> values.path(op.id)?.let {
-                            canvas.clipPath(it, if (op.difference) ClipOp.Difference else ClipOp.Intersect)
-                        }
-                        is DrawOp.Transform -> when (op.kind) {
-                            Op.Save -> {
-                                canvas.save()
-                                depth++
+                    }
+                    is DrawOp.Paint -> op.changes.forEach { brush.apply(it, values) }
+                    is DrawOp.Shape -> shape(op, brush, values)
+                    is DrawOp.Text -> label(op, brush, measurer, renderer, values)
+                    is DrawOp.Glyphs -> glyphs(op, values, brush.alpha)
+                    is DrawOp.Measure -> values.outputs[op.id] = measure(op, values, brush, renderer, measurer)
+                    is DrawOp.Along -> {
+                        val curve = values.measurePath(op.path) ?: continue
+                        val text = values.text(op.text) ?: continue
+                        var distance = values.number(op.horizontal)
+                        val vertical = values.number(op.vertical)
+                        val style = brush.textStyle(renderer, this)
+                        var i = 0
+                        while (i < text.length && distance <= curve.length && --remaining > 0) {
+                            val end = if (text[i].isHighSurrogate() && i + 1 < text.length) i + 2 else i + 1
+                            val glyph = measurer.measure(text.substring(i, end), style)
+                            val half = glyph.size.width / 2f
+                            onCurve(curve, distance + half) { point ->
+                                drawText(glyph, topLeft = point + Offset(-half, vertical - glyph.firstBaseline), alpha = brush.alpha)
                             }
-                            Op.Restore -> if (depth > 0) {
-                                canvas.restore()
-                                depth--
-                            }
-                            else -> canvas.transform(op, values)
+                            i = end
+                            distance += glyph.size.width
                         }
-                        is DrawOp.Theme -> Unit
+                    }
+                    is DrawOp.PathMatrix -> {
+                        val curve = values.measurePath(op.path) ?: continue
+                        val distance = values.number(op.percent).coerceIn(0f, 1f) * curve.length
+                        val tangent = curve.getTangent(distance)
+                        val point = curve.getPosition(distance)
+                        if (op.flags and 1 != 0) canvas.translate(point.x, point.y)
+                        if (op.flags and 2 != 0) canvas.rotate(atan2(tangent.y, tangent.x) * 57.29578f)
+                        canvas.translate(0f, values.number(op.offset))
+                    }
+                    is DrawOp.Bitmap -> if (op.id !in targets) {
+                        bitmap(op, values, brush.alpha, brush.filter, brush.blend, brush.quality)
+                    }
+                    is DrawOp.Path -> values.path(op.id, op.tween)?.let { path ->
+                        brush.styles { style ->
+                            drawPath(path, brush.paint, brush.alpha, style, brush.filter, brush.blend)
+                        }
+                    }
+                    is DrawOp.Clip -> values.path(op.id)?.let {
+                        canvas.clipPath(it, if (op.difference) ClipOp.Difference else ClipOp.Intersect)
+                    }
+                    is DrawOp.Transform -> when (op.kind) {
+                        Op.Save -> {
+                            canvas.save()
+                            depth++
+                        }
+                        Op.Restore -> if (depth > 0) {
+                            canvas.restore()
+                            depth--
+                        }
+                        else -> canvas.transform(op, values)
                     }
                 }
             }
         } finally {
             repeat(depth + 1) { canvas.restore() }
         }
+    }
+
+    private fun run(scope: DrawScope, program: Program, values: Frame, depth: Int) {
+        val rule = program.rule
+        if (rule is Control.If && rule.type == 6) {
+            val pair = values.number(rule.left) to values.number(rule.right)
+            if (history.conditions.put(program, pair) == pair) return
+        }
+        val sequence = values.iterations(rule)
+        if (rule is Control.Impulse) {
+            if (sequence.none()) {
+                history.impulses.remove(program)
+                return
+            }
+            val first = history.impulses.add(program)
+            val operations = program.body.drawing.filter {
+                (it is DrawOp.Run && it.program.rule == Control.Process) != first
+            }
+            render(scope, operations, program.bind(values, emptyMap()), depth + 1)
+            return
+        }
+        for (arguments in sequence) {
+            if (--remaining < 0) break
+            val local = program.bind(values, arguments)
+            render(scope, program.body.drawing, local, depth + 1)
+            values.outputs.putAll(local.outputs)
+            for (id in program.locals.keys) local.value(id)?.let { values.outputs[id] = it }
+        }
+    }
+}
+
+private fun BrushState.textStyle(renderer: Renderer, density: androidx.compose.ui.unit.Density) = TextStyle(
+    color = color,
+    fontSize = with(density) { size.toSp() },
+    fontWeight = FontWeight(weight),
+    fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
+    fontFamily = renderer.font(family, weight, italic),
+)
+
+private fun Density.measure(
+    op: DrawOp.Measure, values: Variables, paint: BrushState, renderer: Renderer, measurer: TextMeasurer,
+): Float {
+    val text = values.text(op.text).orEmpty()
+    val width: Float
+    val height: Float
+    val baseline: Float
+    if (op.font >= 0) {
+        val font = values.value(op.font) as? GlyphFont ?: return 0f
+        val run = GlyphRun(font, text, values.number(op.spacing))
+        width = run.width
+        height = run.height
+        baseline = height
+    } else {
+        val layout = measurer.measure(text, paint.textStyle(renderer, this), softWrap = false, maxLines = 1)
+        width = layout.size.width.toFloat()
+        height = layout.size.height.toFloat()
+        baseline = layout.firstBaseline
+    }
+    return when (op.type and 255) {
+        0, 3 -> width
+        1 -> height
+        4 -> -baseline
+        5 -> height - baseline
+        else -> 0f
     }
 }
 

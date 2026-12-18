@@ -4,7 +4,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import kotlin.math.*
 
 internal class FloatProgram(private val tokens: List<Scalar>) {
-    fun evaluate(values: Values): Float {
+    fun evaluate(values: Values, x: Float = 0f, y: Float = 0f, z: Float = 0f): Float {
         val stack = FloatArray(tokens.size + 1)
         val registers = FloatArray(4)
         var depth = 0
@@ -26,6 +26,9 @@ internal class FloatProgram(private val tokens: List<Scalar>) {
                     stack[depth - 1] = stack[depth - 2]
                     stack[depth - 2] = top
                 }
+                70 -> stack[depth++] = x
+                71 -> stack[depth++] = y
+                72 -> stack[depth++] = z
                 55 -> Unit
                 in 56..59 -> registers[code - 56] = pop()
                 in 60..63 -> stack[depth++] = registers[code - 60]
@@ -66,7 +69,7 @@ internal class FloatProgram(private val tokens: List<Scalar>) {
                         29 -> a * 57.29578f
                         30 -> a * 0.017453292f
                         31 -> ceil(a)
-                        in 32..37, 76, 78, 79 -> values.arrayOp(code, a.toInt(), b)
+                        in 32..38, 75, 76, 78, 79 -> values.arrayOp(code, a.toInt(), b)
                         41 -> {
                             val x = (a.toBits() shl 13) xor a.toBits()
                             1f - ((x * (x * x * 15731 + 789221) + 1376312589) and Int.MAX_VALUE) / 1073741824f
@@ -102,10 +105,10 @@ internal class FloatProgram(private val tokens: List<Scalar>) {
 private const val FLOAT_OP = 0x310000
 
 private fun arity(op: Int) = when (op) {
-    in 1..8, 12, 24, 32, 43, 44, 47, 48, 54, 76, 79 -> 2
+    in 1..8, 12, 24, 32, 38, 43, 44, 47, 48, 54, 75, 76, 79 -> 2
     in 9..11, in 13..23, in 28..31, in 33..37, 41, 45, 46, in 51..53, in 56..59, 73, 78 -> 1
     in 25..27, 49, 50 -> 3
-    55, in 60..63 -> 0
+    55, in 60..63, in 70..72 -> 0
     74 -> 5
     else -> -1
 }
@@ -133,6 +136,19 @@ internal fun Wire.program(size: Int): FloatProgram {
     return FloatProgram(tokens)
 }
 
+internal class DynamicFloats(private val size: Scalar) : Formula {
+    val edits = mutableListOf<ListEdit>()
+
+    override fun evaluate(values: Values): Any {
+        val result = MutableList(values.number(size).toInt().coerceIn(0, 2000)) { Scalar.Zero }
+        for (edit in edits) {
+            val index = values.number(edit.index).toInt()
+            if (index in result.indices) result[index] = Scalar(values.number(edit.value).toBits())
+        }
+        return FloatList(result)
+    }
+}
+
 internal class FloatList(val items: List<Scalar>)
 internal class IdList(val items: List<Int>)
 
@@ -147,6 +163,7 @@ private fun Values.arrayOp(code: Int, id: Int, index: Float): Float {
         35 -> items.fold(0f) { total, v -> total + number(v) }
         36 -> items.fold(0f) { total, v -> total + number(v) } / items.size
         37 -> items.size.toFloat()
+        38, 75 -> spline(items.map { number(it) }, index, code == 75)
         76 -> (0..index.toInt().coerceIn(-1, items.lastIndex)).fold(0f) { total, i -> total + at(i) }
         78 -> items.fold(0f) { total, v -> total + number(v).let { it * it } }
         else -> {
@@ -223,4 +240,24 @@ internal fun Wire.integerExpression(): Formula {
         }
         stack[0]
     }
+}
+
+internal fun spline(points: List<Float>, fraction: Float, loop: Boolean): Float {
+    if (points.size < 2) return points.firstOrNull() ?: 0f
+    val scaled = if (loop) fraction.mod(1f) * points.size else fraction.coerceIn(0f, 1f) * points.lastIndex
+    val i = scaled.toInt()
+    val t = scaled - i
+    fun point(index: Int) = points[if (loop) index.mod(points.size) else index.coerceIn(0, points.lastIndex)]
+    fun slope(index: Int): Float {
+        val a = point(index) - point(index - 1)
+        val b = point(index + 1) - point(index)
+        return when {
+            !loop && index == 0 -> b
+            !loop && index == points.lastIndex -> a
+            a * b <= 0f -> 0f
+            else -> 2 * a * b / (a + b)
+        }
+    }
+    return point(i) + (point(i + 1) - point(i)) * t * t * (3 - 2 * t) +
+        slope(i) * t * (1 - t) * (1 - t) - slope(i + 1) * t * t * (1 - t)
 }

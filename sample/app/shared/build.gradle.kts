@@ -56,6 +56,9 @@ kotlin {
             implementation(libs.compose.uiToolingPreview)
             implementation(libs.compose.uiTooling)
         }
+        commonMain {
+            kotlin.srcDir("src/commonMain/composeResources/files/creators")
+        }
         commonMain.dependencies {
             api(project(":sample:core"))
             implementation(project(":peace"))

@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.composeCompiler)
 }
 
-version = "0.3.0"
+version = "0.1.0"
 
 kotlin {
 

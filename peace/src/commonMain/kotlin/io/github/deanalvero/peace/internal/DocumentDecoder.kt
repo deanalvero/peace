@@ -1,11 +1,21 @@
 package io.github.deanalvero.peace.internal
 
+import io.github.deanalvero.peace.DiagnosticKind
 import io.github.deanalvero.peace.DocumentException
+import io.github.deanalvero.peace.PlayerDiagnostic
 
 internal class DocumentDecoder(bytes: ByteArray) {
     private val wire = Wire(bytes)
     private val header = wire.header()
-    private val defaults = mutableMapOf<Int, Any>()
+    private val notices = mutableListOf<PlayerDiagnostic>()
+    private val wakes = mutableListOf<Scalar>()
+    private val sounds = mutableMapOf<Int, SoundSettings>()
+    private val templates = mutableMapOf<Int, Template>()
+    private val references = mutableMapOf<Int, Group>()
+    private val functions = mutableMapOf<Int, FunctionBody>()
+    private var blocks = emptyMap<Int, Group>()
+    private var expanded = 0
+    private var defaults = mutableMapOf<Int, Any>()
     private val names = mutableMapOf<String, MutableList<Binding>>()
     private val mappings = mutableMapOf<Int, MutableList<Mapping>>()
     private val styles = mutableMapOf<Int, Map<Int, Int>>()
@@ -16,9 +26,33 @@ internal class DocumentDecoder(bytes: ByteArray) {
 
     fun decode(): Scene {
         val root = group(0)
+        val owners = mutableMapOf<Int, Int>()
+        var remaining = 20_000
+        fun validate(group: Group, owner: Int, depth: Int) {
+            checkDepth(depth)
+            remaining -= group.drawing.size + group.children.size + group.areas.size + group.modifiers.size
+            if (remaining < 0) wire.fail("Expanded operation limit exceeded")
+            var targets = 0
+            for (command in group.drawing) {
+                when (command) {
+                    is DrawOp.Target -> {
+                        targets += if (command.id == 0) -1 else 1
+                        if (targets !in 0..32) wire.fail("Invalid offscreen target nesting")
+                        if (command.id != 0) owners[command.id] = if (command.mode and 2 == 0) owner else command.color
+                    }
+                    is DrawOp.Run -> validate(command.program.body, owner, depth + 1)
+                    is DrawOp.Simulate -> validate(command.body, owner, depth + 1)
+                    else -> Unit
+                }
+            }
+            if (targets != 0) wire.fail("Unclosed offscreen target")
+            for (item in group.modifiers) if (item is Attribute.ContentDrawing) validate(item.group, owner, depth + 1)
+            for (child in group.children) validate(child.content, child.id, depth + 1)
+        }
+        validate(root, 0, 0)
         return Scene(
             header, root, defaults, names, styles, description,
-            behavior, wire.systemIds, measurements, mappings,
+            behavior, wire.systemIds, measurements, root.effects, notices, wakes, sounds, mappings, owners,
         )
     }
 
@@ -31,38 +65,198 @@ internal class DocumentDecoder(bytes: ByteArray) {
         val profiles = header.profiles
         val family = profiles and 0x300
         val allowed = when (op) {
-            Op.CoreText, Op.TextStyle, Op.AlignBy -> header.api >= 7 && family != 0
+            Op.CoreText, Op.TextStyle, Op.AlignBy, Op.Subtext, Op.TextTransform, Op.MeasureBitmapText,
+            Op.BitmapPath, Op.AnchorBitmapText, Op.DynamicList, Op.ListUpdate, Op.ThemeColor,
+            Op.IdLookup, Op.MatrixPath, Op.PathExpression, Op.Wake, Op.Skip, Op.Offscreen ->
+                header.api >= 7 && family != 0
+            Op.Font -> header.api >= 7 && family == 0x200
             Op.Custom, Op.TextInput -> header.api >= 7 && family == 0x200 && profiles and 1 != 0
             Op.Constraints, Op.Nested, Op.Flow, Op.MultiClick, Op.PathClipModifier,
-            Op.Binary, Op.MapVariable -> header.api >= 7 && family != 0 && profiles and 1 != 0
+            Op.Compute, Op.Reference, Op.Include, Op.Define, Op.Expand, Op.Argument, Op.Block, Op.ForEach,
+            Op.Sound, Op.SoundExpression, Op.PlaySound, Op.Binary, Op.MapVariable -> header.api >= 7 && family != 0 && profiles and 1 != 0
             Op.RootBehavior -> header.api == 6 || (family != 0 && profiles and 2 != 0)
-            Op.Comment -> header.api >= 7
+            Op.Comment, Op.MatrixData, Op.MatrixExpression, Op.MatrixVector -> header.api >= 7
             else -> true
         }
         if (!allowed) throw DocumentException(wire.position - 1, "$op outside declared profile")
         return op
     }
 
-    private fun group(depth: Int): Group = with(wire) {
+    private fun program(rule: Control, depth: Int): Program {
+        val outer = defaults
+        defaults = mutableMapOf()
+        val body = group(depth)
+        return Program(rule, body, defaults).also { defaults = outer }
+    }
+
+    private fun Wire.effect(op: Op): Action = when (op) {
+        Op.Haptic -> Action.Haptic(int())
+        Op.PlaySound -> Action.Play(id())
+        Op.Debug -> Action.Message(id(), scalar(), int())
+        else -> fail("Invalid effect")
+    }
+
+    private fun Wire.skipSection() {
+        val condition = count(int(), 6)
+        val value = int()
+        val length = int()
+        if (length < 0 || condition == 0) fail("Invalid skip")
+        val skip = when (condition) {
+            1 -> 8 < value
+            2 -> 8 > value
+            3 -> 8 == value
+            4 -> 8 != value
+            5 -> header.profiles and value != 0
+            else -> header.profiles and value == 0
+        }
+        if (skip) skip(length)
+    }
+
+    private fun expand(depth: Int): Group = with(wire) {
+        val template = templates[id()] ?: fail("Undefined macro")
+        val args = List(count(int(), 256)) { id() }
+        if (args.size != template.parameters.size) fail("Macro argument count mismatch")
+        val supplied = mutableMapOf<Int, Group>()
+        while (true) {
+            when (next()) {
+                Op.End -> break
+                Op.Block -> {
+                    val index = count(int(), 255)
+                    if (index in supplied) fail("Duplicate macro block")
+                    supplied[index] = group(depth + 1)
+                }
+                else -> fail("Expected a macro block")
+            }
+        }
+        val enclosing = blocks
+        blocks = supplied
+        val result = expand(template.bytes, template.parameters.zip(args).toMap()) {
+            group(depth + 1, fragment = true)
+        }
+        blocks = enclosing
+        result
+    }
+
+    private fun group(depth: Int, fragment: Boolean = false): Group = with(wire) {
         checkDepth(depth)
         val modifiers = mutableListOf<Attribute>()
         val children = mutableListOf<Node>()
         val drawing = mutableListOf<DrawOp>()
         val areas = mutableListOf<ClickArea>()
+        val edits = mutableListOf<ListEdit>()
+        val effects = mutableListOf<Action>()
+        fun include(inner: Group) {
+            expanded += inner.modifiers.size + inner.children.size + inner.drawing.size + inner.areas.size + inner.edits.size + inner.effects.size
+            if (expanded > 20_000) fail("Expanded operation limit exceeded")
+            modifiers += inner.modifiers
+            children += inner.children
+            drawing += inner.drawing
+            areas += inner.areas
+            edits += inner.edits
+            effects += inner.effects
+        }
+        fun runProgram(program: Program) {
+            val body = program.body
+            if (body.effects.isNotEmpty()) effects += Action.Controlled(program.rule, body.effects, program.locals)
+            if (body.drawing.isNotEmpty()) drawing += DrawOp.Run(program)
+            if (body.children.isNotEmpty() || body.areas.isNotEmpty()) {
+                children += Node(Layout.Box, -1, body, program = program)
+            }
+            val outputs = program.locals.keys + body.edits.map { it.list }
+            expanded += outputs.size
+            if (expanded > 20_000) fail("Expanded state limit exceeded")
+            for (id in outputs) {
+                val result = ProgramResult(program, id, defaults[id])
+                if (result.depth > 32) fail("Too many chained assignments")
+                defaults[id] = result
+            }
+        }
         while (true) {
             if (exhausted) {
-                if (depth != 0) fail("Unclosed container")
+                if (depth != 0 && !fragment) fail("Unclosed container")
                 break
             }
             val op = next()
             when (op) {
                 Op.Header -> fail("Duplicate header")
                 Op.End -> {
-                    if (depth == 0) fail("Unexpected container end")
+                    if (depth == 0 || fragment) fail("Unexpected container end")
                     break
                 }
+                Op.Skip -> skipSection()
+                Op.Define -> {
+                    val key = id()
+                    val parameters = List(count(int(), 256)) { int() }
+                    val template = Template(parameters, buffer(4 * 1024 * 1024))
+                    if (next() != Op.End) fail("Missing macro end")
+                    templates[key] = template
+                }
+                Op.Expand -> include(expand(depth))
+                Op.Argument -> include(blocks[int()] ?: fail("Missing macro block"))
+                Op.Reference -> references[declare()] = group(depth + 1)
+                Op.Include -> include(references[id()] ?: fail("Unknown operation reference"))
+                Op.ForEach -> runProgram(program(Control.Each(id(), id()), depth + 1))
+                Op.Conditional -> runProgram(program(condition(), depth + 1))
+                Op.Loop -> runProgram(program(loop(), depth + 1))
+                Op.Impulse -> {
+                    systemIds += 30
+                    runProgram(program(Control.Impulse(scalar(), scalar()), depth + 1))
+                }
+                Op.Process -> runProgram(program(Control.Process, depth + 1))
+                Op.Function -> {
+                    val key = id()
+                    val params = List(count(int(), 64)) { id() }
+                    functions[key] = FunctionBody(params, program(Control.Once, depth + 1))
+                }
+                Op.Call -> {
+                    val function = functions[id()] ?: fail("Undefined function")
+                    val arguments = scalars(count(int(), 64))
+                    if (arguments.size != function.arguments.size) fail("Function argument count mismatch")
+                    val rule = Control.Call(function.arguments, arguments)
+                    runProgram(Program(rule, function.program.body, function.program.locals))
+                }
+                Op.ListUpdate -> {
+                    val edit = ListEdit(id(), scalar(), scalar())
+                    edits += edit
+                    val list = defaults[edit.list] as? DynamicFloats
+                    list?.edits?.add(edit)
+                }
+                Op.Compute -> {
+                    val type = count(int(), 1)
+                    val bounds = id()
+                    val animate = boolean()
+                    modifiers += Attribute.Compute(type, bounds, animate, program(Control.Once, depth + 1))
+                }
+                Op.ContentDrawing -> modifiers += Attribute.ContentDrawing(group(depth + 1))
+                Op.DrawContent -> drawing += DrawOp.Content
+                Op.Component -> {
+                    int()
+                    val key = id()
+                    val width = scalar()
+                    val height = scalar()
+                    val body = group(depth + 1)
+                    val sizes = listOf(Attribute.Size(true, 0, width), Attribute.Size(false, 0, height))
+                    children += Node(Layout.Box, key, body.copy(modifiers = sizes + body.modifiers))
+                }
+                Op.MeasureText, Op.TextAttribute -> {
+                    val target = declare()
+                    val text = id()
+                    val type = if (op == Op.TextAttribute) short().also { short() } else int()
+                    if (type and 255 == 6) defaults[target] = Formula { it.text(text).length.toFloat() }
+                    else {
+                        count(type and 255, 5)
+                        drawing += DrawOp.Measure(target, text, type)
+                    }
+                }
+                Op.ParticleLoop -> drawing += DrawOp.Simulate(particleStep(), group(depth + 1))
+                Op.PathText -> drawing += DrawOp.Along(id(), id(), scalar(), scalar())
+                Op.MatrixPath -> drawing += DrawOp.PathMatrix(id(), scalar(), scalar(), int())
+                Op.BitmapText, Op.BitmapPath, Op.AnchorBitmapText, Op.MeasureBitmapText -> drawing += bitmapText(op)
+                Op.Offscreen -> drawing += DrawOp.Target(id(), int(), int())
+                Op.Haptic, Op.PlaySound, Op.Debug -> effects += effect(op)
+                Op.Wake -> wakes += scalar()
                 Op.Comment -> text()
-                Op.Description -> description = int()
+                Op.Description -> description = id()
                 Op.RootBehavior -> behavior = RootBehavior(int(), int(), int(), int())
                 Op.Root, Op.Box, Op.Row, Op.Column, Op.Flow, Op.Canvas, Op.Text, Op.CoreText,
                 Op.Image, Op.Custom, Op.Nested, Op.TextInput, Op.State, Op.FitBox,
@@ -70,36 +264,44 @@ internal class DocumentDecoder(bytes: ByteArray) {
 
                 Op.Content, Op.CanvasContent, Op.CanvasOperations -> {
                     if (op != Op.CanvasOperations) int()
-                    val inner = group(depth + 1)
-                    modifiers += inner.modifiers
-                    children += inner.children
-                    drawing += inner.drawing
-                    areas += inner.areas
+                    include(group(depth + 1))
                 }
                 Op.TouchDown, Op.TouchUp, Op.TouchCancel -> modifiers += Attribute.Touch(op, actions(depth + 1))
                 Op.TouchExpression -> {
-                    val id = int()
+                    val id = id()
                     val spec = touch()
                     defaults[id] = spec
                     modifiers += Attribute.Drag(id, spec)
                 }
                 Op.Animation -> {
-                    int()
-                    long()
+                    val animationId = id()
+                    val motion = Float.fromBits(int())
+                    if (motion !in 0f..3_600_000f) fail("Invalid motion duration")
+                    val motionEasing = int()
                     val duration = Float.fromBits(int())
                     if (duration !in 0f..3_600_000f) fail("Invalid visibility duration")
                     val curve = int()
                     val enter = int() and 255
                     val exit = int() and 255
-                    if (enter > 5 || exit > 5) fail("Unsupported visibility transition")
-                    modifiers += Attribute.Animation(duration.toInt(), curve, enter, exit)
+                    if (enter > 8 || exit > 8) fail("Invalid visibility transition")
+                    if (enter == 7 || exit == 7) {
+                        notices += PlayerDiagnostic(DiagnosticKind.Unsupported, "Particle transitions use scale and fade", id = animationId)
+                    }
+                    if (enter == 8 || exit == 8) {
+                        id()
+                        id()
+                        notices += PlayerDiagnostic(DiagnosticKind.Unsupported, "Custom transitions use a fade", id = animationId)
+                    }
+                    modifiers += Attribute.Animation(
+                        duration.toInt(), curve, enter, exit, motion.toInt(), motionEasing, animationId,
+                    )
                 }
-                Op.PathClipModifier -> modifiers += Attribute.PathClip(int())
+                Op.PathClipModifier -> modifiers += Attribute.PathClip(id())
                 Op.MultiClick -> {
                     val trigger = count(int(), 2)
                     modifiers += Attribute.Click(actions(depth + 1), trigger)
                 }
-                Op.Ripple -> Unit
+                Op.Ripple -> modifiers += Attribute.Ripple
                 Op.Click -> modifiers += Attribute.Click(actions(depth + 1))
                 Op.ClickArea -> areas += ClickArea(int(), int(), scalars(4), int())
                 Op.Priority -> modifiers += Attribute.Priority(count(int(), 1) == 1, scalar())
@@ -107,9 +309,10 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 Op.Scroll -> {
                     val horizontal = int() != 0
                     val position = scalar()
-                    long()
-                    if (next() != Op.End) fail("Scroll expressions are unsupported")
-                    modifiers += Attribute.Scroll(horizontal, position)
+                    val maximum = scalar()
+                    val notch = scalar()
+                    val body = program(Control.Once, depth + 1)
+                    modifiers += Attribute.Scroll(horizontal, position, maximum, notch, body)
                 }
                 Op.AlignBy -> {
                     modifiers += Attribute.AlignBy(scalar())
@@ -134,7 +337,7 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 Op.RoundedClip -> modifiers += Attribute.Clip(scalars(4))
                 Op.Graphics -> modifiers += graphics()
                 Op.Background, Op.Border -> modifiers += surface(op == Op.Border)
-                Op.Visibility -> modifiers += Attribute.Visibility(int())
+                Op.Visibility -> modifiers += Attribute.Visibility(id())
                 Op.Semantics -> modifiers += Attribute.Semantics(
                     int(), byte(), int(), int(), byte(), boolean(), boolean(),
                 )
@@ -145,18 +348,18 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 Op.ClipPath -> {
                     val packed = int()
                     val mode = count(packed ushr 24, 2)
-                    drawing += DrawOp.Clip(packed and 0xfffff, mode == 1)
+                    drawing += DrawOp.Clip(resolve(packed and 0xfffff), mode == 1)
                 }
-                Op.DrawPath -> drawing += DrawOp.Path(int())
-                Op.DrawTweenPath -> drawing += DrawOp.Path(int(), Tween(int(), scalar(), scalar(), scalar()))
-                Op.DrawBitmap -> drawing += DrawOp.Bitmap(int(), null, scalars(4), int())
+                Op.DrawPath -> drawing += DrawOp.Path(id())
+                Op.DrawTweenPath -> drawing += DrawOp.Path(id(), Tween(id(), scalar(), scalar(), scalar()))
+                Op.DrawBitmap -> drawing += DrawOp.Bitmap(id(), null, scalars(4), int())
                 Op.DrawBitmapInt -> {
-                    val id = int()
+                    val id = id()
                     val src = List(4) { Scalar.literal(int()) }
                     drawing += DrawOp.Bitmap(id, src, List(4) { Scalar.literal(int()) }, int())
                 }
                 Op.DrawBitmapScaled -> {
-                    val id = int()
+                    val id = id()
                     val src = scalars(4)
                     val dst = scalars(4)
                     val mode = count(int(), 7)
@@ -169,7 +372,7 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 Op.RoundRect, Op.Arc, Op.Sector -> drawing += DrawOp.Shape(op, scalars(6))
                 Op.Circle -> drawing += DrawOp.Shape(op, scalars(3))
                 Op.AnchoredText -> {
-                    val id = int()
+                    val id = id()
                     val x = scalar()
                     val y = scalar()
                     val panX = scalar()
@@ -179,7 +382,7 @@ internal class DocumentDecoder(bytes: ByteArray) {
                     drawing += DrawOp.Text(id, 0, -1, x, y, flags and 1 != 0, anchor)
                 }
                 Op.DrawText -> {
-                    val id = int()
+                    val id = id()
                     val start = int()
                     val end = int()
                     int()
@@ -190,27 +393,27 @@ internal class DocumentDecoder(bytes: ByteArray) {
             }
             if (modifiers.size > 96) fail("Too many modifiers on one component")
         }
-        Group(modifiers, children, drawing, areas)
+        Group(modifiers, children, drawing, areas, edits, effects)
     }
 
     private fun node(op: Op, depth: Int): Node = with(wire) {
         if (op == Op.CoreText) {
-            val textId = int()
+            val textId = id()
             val fields = style()
-            return Node(Layout.Text, fields[1] ?: -1, group(depth), dataId = textId, text = fields)
+            return Node(Layout.Text, fields[1] ?: -1, group(depth), dataId = textId, text = fields, animationId = fields[2] ?: -1)
         }
-        val id = int()
+        val id = declare()
         if (op == Op.Root) return Node(Layout.Root, id, group(depth))
-        int()
+        val animationId = int()
         when (op) {
             Op.State -> {
                 val horizontal = int()
                 val vertical = int()
-                val indexId = int()
+                val indexId = id()
                 Node(Layout.State, id, group(depth), horizontal, vertical, dataId = indexId)
             }
             Op.TextInput -> {
-                val textId = int()
+                val textId = id()
                 val options = inputOptions()
                 Node(Layout.TextInput, id, group(depth), dataId = textId, input = options)
             }
@@ -232,19 +435,19 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 Node(layout, id, group(depth), horizontal, vertical, gap, items, lines)
             }
             Op.Text -> {
-                val textId = int()
+                val textId = id()
                 val fields = legacyStyle()
                 Node(Layout.Text, id, group(depth), dataId = textId, text = fields)
             }
             Op.Canvas -> Node(Layout.Canvas, id, group(depth))
             Op.Image -> {
-                val bitmapId = int()
+                val bitmapId = id()
                 val scale = int()
                 val alpha = scalar()
                 Node(Layout.Image, id, group(depth), dataId = bitmapId, scale = scale, alpha = alpha)
             }
             Op.Custom -> {
-                val config = int()
+                val config = id()
                 val properties = List(count(int(), 256)) {
                     val key = short().toShort().toInt()
                     val type = short()
@@ -254,21 +457,44 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 Node(Layout.Custom, id, group(depth), dataId = config, properties = properties)
             }
             Op.Nested -> {
-                val url = int()
+                val url = id()
                 Node(Layout.Nested, id, group(depth), dataId = url)
             }
             else -> fail("Expected a layout")
-        }
+        }.copy(animationId = animationId)
     }
 
     private fun data(op: Op): Boolean = with(wire) {
         when (op) {
+            Op.Particles -> defaults[declare()] = particles()
+            Op.DataMap -> {
+                val target = declare()
+                val entries = mutableMapOf<String, Pair<Int, Int>>()
+                repeat(count(int(), 4096)) { entries[text()] = count(byte(), 4) to id() }
+                defaults[target] = DataMap(entries)
+            }
+            Op.MapLookup, Op.IdLookup -> defaults[declare()] = lookup(op)
+            Op.MatrixData, Op.MatrixExpression -> defaults[declare()] = matrix(op == Op.MatrixExpression)
+            Op.MatrixVector -> vector(defaults)
+            Op.TimeAttribute -> defaults[declare()] = timeFormula()
+            Op.DynamicList -> defaults[declare()] = DynamicFloats(scalar())
+            Op.CombinePath -> defaults[declare()] = CombinedPath(id(), id(), count(byte(), 4))
+            Op.PathExpression -> {
+                val target = declare()
+                defaults[target and 0xffffff] = pathFormula()
+            }
+            Op.BitmapFont -> defaults[declare()] = bitmapFont()
+            Op.Font -> defaults[declare()] = FontResource(int(), buffer(4 * 1024 * 1024))
+            Op.Sound -> defaults[declare()] = SoundResource(buffer(1024 * 1024))
+            Op.SoundExpression -> sounds[id()] = SoundSettings(scalar(), scalar(), scalar(), scalars(count(int(), 64)))
+            Op.ThemeColor -> defaults[declare()] = ThemeResource(id(), short(), short(), int(), int())
             Op.Binary -> {
-                val id = int()
+                val id = id()
                 val type = int()
                 int()
                 val bytes = buffer(100_000)
                 if (type == 1) defaults[id] = EmbeddedDocument(bytes)
+                else notices += PlayerDiagnostic(DiagnosticKind.Unsupported, "Unknown binary type $type", id = id)
             }
             Op.MapVariable -> {
                 val target = int()
@@ -277,30 +503,30 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 if (list.size >= 256) fail("Too many mappings for one child")
                 list += Mapping(mode, int(), int())
             }
-            Op.TextData -> defaults[int()] = text()
-            Op.IntData, Op.Color -> defaults[int()] = int()
+            Op.TextData -> defaults[declare()] = text()
+            Op.IntData, Op.Color -> defaults[declare()] = int()
             Op.FloatExpression, Op.IntegerExpression, Op.ColorExpression,
             Op.TextFromFloat, Op.TextMerge, Op.TextLength, Op.Subtext, Op.TextTransform, Op.ColorAttribute,
-            Op.TextLookup, Op.TextLookupInt, Op.ImageAttribute -> defaults[int()] = formula(op)
-            Op.FloatList -> defaults[int()] = FloatList(scalars(count(int(), 4096)))
-            Op.IdList -> defaults[int()] = IdList(List(count(int(), 4096)) { int() })
+            Op.TextLookup, Op.TextLookupInt, Op.ImageAttribute -> defaults[declare()] = formula(op)
+            Op.FloatList -> defaults[declare()] = FloatList(scalars(count(int(), 4096)))
+            Op.IdList -> defaults[declare()] = IdList(List(count(int(), 4096)) { id() })
             Op.ComponentValue -> measurements += Measurement(count(int(), 7), int(), int())
             Op.PathData -> {
                 val packed = int()
-                defaults[packed and 0xffffff] = PathData(packed ushr 24, segments())
+                defaults[declaration(packed and 0xffffff)] = PathData(packed ushr 24, segments())
             }
-            Op.PathCreate -> defaults[int()] = PathData(0, mutableListOf(Segment(10, scalars(2))))
+            Op.PathCreate -> defaults[declare()] = PathData(0, mutableListOf(Segment(10, scalars(2))))
             Op.PathAppend -> {
-                val path = defaults[int()] as? PathData ?: fail("Append to unknown path")
+                val path = defaults[id()] as? PathData ?: fail("Append to unknown path")
                 path.segments += segments()
                 if (path.segments.size > 20_000) fail("Too many path segments")
             }
-            Op.PathTween -> defaults[int()] = PathBlend(int(), Tween(int(), scalar()))
-            Op.FloatData -> defaults[int()] = scalar()
-            Op.LongData -> defaults[int()] = long()
-            Op.BooleanData -> defaults[int()] = if (boolean()) 1 else 0
+            Op.PathTween -> defaults[declare()] = PathBlend(id(), Tween(id(), scalar()))
+            Op.FloatData -> defaults[declare()] = scalar()
+            Op.LongData -> defaults[declare()] = long()
+            Op.BooleanData -> defaults[declare()] = if (boolean()) 1 else 0
             Op.Named -> {
-                val binding = Binding(int(), int())
+                val binding = Binding(id(), int())
                 val bindings = names.getOrPut(text()) { mutableListOf() }
                 if (bindings.size >= 256) fail("Too many bindings for one name")
                 bindings += binding
@@ -310,7 +536,7 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 styles[fields[1] ?: fail("Missing style ID")] = fields
             }
             Op.Bitmap -> {
-                val id = int()
+                val id = declare()
                 val source = imageSource()
                 bitmapPixels += source.width.toLong() * source.height
                 if (bitmapPixels > 16_777_216) fail("Total bitmap pixel limit exceeded")
@@ -328,19 +554,23 @@ internal class DocumentDecoder(bytes: ByteArray) {
         while (true) {
             when (val op = next()) {
                 Op.End -> break
+                Op.Haptic, Op.PlaySound, Op.Debug -> result += effect(op)
+                Op.Conditional -> result += Action.Controlled(condition(), actions(depth + 1))
+                Op.Loop -> result += Action.Controlled(loop(), actions(depth + 1))
+                Op.ListUpdate -> result += Action.Edit(ListEdit(id(), scalar(), scalar()))
                 Op.Host -> result += Action.Host(int(), null)
-                Op.HostMetadata -> result += Action.Host(int(), int())
+                Op.HostMetadata -> result += Action.Host(int(), id())
                 Op.HostNamed -> {
-                    val name = int()
+                    val name = id()
                     val type = int()
                     if (type !in -1..2) fail("Unsupported named action value type $type")
-                    result += Action.Named(name, type, int())
+                    result += Action.Named(name, type, id())
                 }
-                Op.SetFloatExpression, Op.SetIntExpression ->
-                    result += Action.Evaluate(int(), int(), op == Op.SetIntExpression)
-                Op.SetText -> result += Action.SetText(int(), int())
-                Op.SetInt -> result += Action.SetInt(int(), int())
-                Op.SetFloat -> result += Action.SetFloat(int(), scalar())
+                Op.SetIntExpression -> result += Action.Evaluate(resolve(long().toInt()), resolve(long().toInt()), true)
+                Op.SetFloatExpression -> result += Action.Evaluate(id(), id(), false)
+                Op.SetText -> result += Action.SetText(id(), id())
+                Op.SetInt -> result += Action.SetInt(id(), int())
+                Op.SetFloat -> result += Action.SetFloat(id(), scalar())
                 Op.RunActions -> result += actions(depth + 1)
                 else -> if (!data(op)) fail("Unexpected $op in click actions")
             }

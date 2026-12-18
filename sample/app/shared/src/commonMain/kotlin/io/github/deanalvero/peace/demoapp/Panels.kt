@@ -1,0 +1,186 @@
+package io.github.deanalvero.peace.demoapp
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import io.github.deanalvero.peace.BitmapLoader
+import io.github.deanalvero.peace.CoreDocument
+import io.github.deanalvero.peace.LocalRemotePlayerHost
+import io.github.deanalvero.peace.PlayerDiagnostic
+import io.github.deanalvero.peace.RemoteDocumentPlayer
+import io.github.deanalvero.peace.RemotePlayerHost
+import org.jetbrains.compose.resources.decodeToImageBitmap
+import peace.sample.app.shared.generated.resources.Res
+import kotlin.coroutines.cancellation.CancellationException
+
+private object SampleImages : BitmapLoader {
+    override suspend fun loadBitmap(url: String): ImageBitmap? = null
+    override suspend fun decodeBitmap(bytes: ByteArray): ImageBitmap = bytes.decodeToImageBitmap()
+}
+
+@Composable
+private fun <T> Loaded(id: Any, read: suspend () -> T, content: @Composable (T) -> Unit) {
+    val result by produceState<Result<T>?>(null, id) {
+        value = try {
+            Result.success(read())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            Result.failure(failure)
+        }
+    }
+    val item = result
+    when {
+        item == null -> Text("Loading…", Modifier.padding(18.dp))
+        item.isFailure -> Text(item.exceptionOrNull()?.message ?: "Unable to load example", Modifier.padding(18.dp))
+        else -> content(item.getOrThrow())
+    }
+}
+
+@Composable
+internal fun PreviewPanel(sample: Sample) {
+    var debug by remember { mutableStateOf(false) }
+    var revision by remember { mutableIntStateOf(0) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp, 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Loaded(sample, { CoreDocument.decode(sample.generate()) }) { document ->
+            Column(
+                Modifier.widthIn(max = 344.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+            ) {
+                key(revision) { PreviewCard(document, sample, debug) }
+                HorizontalDivider(color = rule)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Show bounds", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+                    Switch(debug, { debug = it }, Modifier.semantics { contentDescription = "Show bounds" })
+                    TextButton(onClick = { revision++ }, modifier = Modifier.padding(start = 12.dp)) { Text("Reset") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewCard(document: CoreDocument, sample: Sample, debug: Boolean) {
+    var checkedIn by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    val haptics = LocalHapticFeedback.current
+    val host = remember(haptics) {
+        object : RemotePlayerHost {
+            override fun haptic(type: Int) = haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            override fun diagnostic(event: PlayerDiagnostic) {
+                status = event.message
+            }
+        }
+    }
+    Box(Modifier.fillMaxWidth().height(248.dp).clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+        CompositionLocalProvider(LocalRemotePlayerHost provides host) {
+            RemoteDocumentPlayer(
+                document = document,
+                documentWidth = document.width,
+                documentHeight = document.height,
+                modifier = Modifier.fillMaxSize(),
+                debugMode = if (debug) 1 else 0,
+                bitmapLoader = SampleImages,
+                customSupport = fareComponents,
+                rcResolver = fareDocuments,
+                onAction = { id, metadata -> status = "Action $id · $metadata" },
+                onNamedAction = { name, _, state ->
+                    if (name == "checkIn") {
+                        checkedIn = !checkedIn
+                        state.setUserLocalString("label", if (checkedIn) "Checked in" else null)
+                    }
+                },
+            )
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(status ?: sample.hint, style = MaterialTheme.typography.bodyLarge)
+        Text(
+            "API " + document.apiLevel + "   /   " + document.width + " × " + document.height,
+            color = secondary, fontFamily = FontFamily.Monospace, fontSize = 13.sp,
+        )
+    }
+}
+
+private val tokens = Regex(""""[^"\n]*"|\b(internal|private|fun|val|var|if|else|for|in|return|import|package|class|suspend|true|false)\b|\b(0x[\da-fA-F]+|\d+)\b""")
+
+private fun highlight(code: String) = buildAnnotatedString {
+    append(code)
+    for (token in tokens.findAll(code)) {
+        val color = when (token.value.first()) {
+            '"' -> Color(0xffa1e4b2)
+            in '0'..'9' -> Color(0xffffce88)
+            else -> Color(0xffcbb6ff)
+        }
+        addStyle(SpanStyle(color), token.range.first, token.range.last + 1)
+    }
+}
+
+@Composable
+internal fun CreatorPanel(sample: Sample) {
+    var helper by remember { mutableStateOf(false) }
+    val file = (if (helper) "Creator" else sample.name) + ".kt"
+    Column(Modifier.fillMaxSize().padding(14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(file, Modifier.weight(1f).padding(start = 8.dp), fontFamily = FontFamily.Monospace, fontSize = 14.sp)
+            TextButton(onClick = { helper = !helper }) { Text(if (helper) "Example code" else "Creator helpers") }
+        }
+        key(file) {
+            Loaded(file, { highlight(Res.readBytes("files/creators/$file").decodeToString()) }) { code ->
+                Box(Modifier.fillMaxSize().background(Color(0xff122f32), RoundedCornerShape(16.dp)).padding(16.dp)) {
+                    SelectionContainer {
+                        Text(
+                            code, Modifier.verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()),
+                            color = Color(0xffeff6f1), fontFamily = FontFamily.Monospace,
+                            fontSize = 14.sp, lineHeight = 22.sp, softWrap = false,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

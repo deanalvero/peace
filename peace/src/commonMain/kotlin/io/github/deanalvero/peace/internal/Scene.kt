@@ -36,7 +36,12 @@ internal data class Scene(
     val behavior: RootBehavior?,
     val systemIds: Set<Int> = emptySet(),
     val measurements: List<Measurement> = emptyList(),
+    val startup: List<Action> = emptyList(),
+    val notices: List<io.github.deanalvero.peace.PlayerDiagnostic> = emptyList(),
+    val wakes: List<Scalar> = emptyList(),
+    val sounds: Map<Int, SoundSettings> = emptyMap(),
     val mappings: Map<Int, List<Mapping>> = emptyMap(),
+    val bufferOwners: Map<Int, Int> = emptyMap(),
 )
 
 internal data class Binding(val id: Int, val type: Int)
@@ -51,6 +56,8 @@ internal data class Group(
     val children: List<Node>,
     val drawing: List<DrawOp>,
     val areas: List<ClickArea>,
+    val edits: List<ListEdit> = emptyList(),
+    val effects: List<Action> = emptyList(),
 )
 
 internal data class Node(
@@ -68,13 +75,16 @@ internal data class Node(
     val alpha: Scalar = Scalar.One,
     val properties: List<CustomValue> = emptyList(),
     val input: InputOptions? = null,
+    val animationId: Int = -1,
+    val program: Program? = null,
 )
 
 internal data class CustomValue(val key: Int, val type: Int, val bits: Int)
 internal data class Measurement(val kind: Int, val component: Int, val id: Int)
 internal class ImageSource(
     val width: Int, val height: Int,
-    val url: String? = null, val bytes: ByteArray? = null,
+    val url: String? = null, val bytes: ByteArray? = null, val rawType: Int = 0,
+    val componentSized: Boolean = false,
 )
 internal data class ColorSpec(val id: Int?, val rgba: List<Scalar>)
 internal data class ClickArea(
@@ -85,6 +95,9 @@ internal data class ClickArea(
 )
 
 internal sealed interface Attribute {
+    class Compute(val type: Int, val bounds: Int, val animate: Boolean, val program: Program) : Attribute
+    class ContentDrawing(val group: Group) : Attribute
+    data object Ripple : Attribute
     data class Size(val width: Boolean, val type: Int, val value: Scalar) : Attribute
     data class Bounds(val type: Int, val min: Scalar, val max: Scalar) : Attribute
     data class Padding(val edges: List<Scalar>) : Attribute
@@ -102,13 +115,18 @@ internal sealed interface Attribute {
     data class Touch(val event: Op, val actions: List<Action>) : Attribute
     data class Drag(val id: Int, val spec: TouchSpec) : Attribute
     data class PathClip(val id: Int) : Attribute
-    data class Animation(val millis: Int, val easing: Int, val enter: Int, val exit: Int) : Attribute
+    data class Animation(
+        val millis: Int, val easing: Int, val enter: Int, val exit: Int,
+        val motionMillis: Int = millis, val motionEasing: Int = easing, val id: Int = -1,
+    ) : Attribute
     data class Priority(val vertical: Boolean, val value: Scalar) : Attribute
     data class Marquee(
         val iterations: Int, val focused: Boolean, val repeat: Int, val initial: Int,
         val spacing: Scalar, val velocity: Float,
     ) : Attribute
-    data class Scroll(val horizontal: Boolean, val position: Scalar) : Attribute
+    data class Scroll(
+        val horizontal: Boolean, val position: Scalar, val maximum: Scalar, val notch: Scalar, val body: Program,
+    ) : Attribute
     data class AlignBy(val line: Scalar) : Attribute
     data class Visibility(val id: Int) : Attribute
     data class Semantics(
@@ -123,6 +141,13 @@ internal sealed interface Attribute {
 }
 
 internal sealed interface Action {
+    class Haptic(val type: Int) : Action
+    class Play(val id: Int) : Action
+    class Message(val id: Int, val value: Scalar, val flags: Int) : Action
+    class Controlled(
+        val rule: Control, val body: List<Action>, val locals: Map<Int, Any> = emptyMap(),
+    ) : Action
+    class Edit(val change: ListEdit) : Action
     data class Host(val id: Int, val metadata: Int?) : Action
     data class Named(val name: Int, val type: Int, val value: Int) : Action
     data class SetInt(val id: Int, val value: Int) : Action
@@ -132,6 +157,18 @@ internal sealed interface Action {
 }
 
 internal sealed interface DrawOp {
+    class Run(val program: Program) : DrawOp
+    class Simulate(val step: ParticleStep, val body: Group) : DrawOp
+    class Measure(val id: Int, val text: Int, val type: Int, val font: Int = -1, val spacing: Scalar = Scalar.Zero) : DrawOp
+    class Along(val text: Int, val path: Int, val vertical: Scalar, val horizontal: Scalar) : DrawOp
+    class PathMatrix(val path: Int, val percent: Scalar, val offset: Scalar, val flags: Int) : DrawOp
+    class Glyphs(
+        val text: Int, val font: Int, val start: Scalar, val end: Scalar,
+        val x: Scalar, val y: Scalar, val spacing: Scalar,
+        val anchor: Anchor? = null, val path: Int? = null,
+    ) : DrawOp
+    class Target(val id: Int, val mode: Int, val color: Int) : DrawOp
+    data object Content : DrawOp
     data class Transform(val kind: Op, val values: List<Scalar>) : DrawOp
     data class Path(val id: Int, val tween: Tween? = null) : DrawOp
     data class Clip(val id: Int, val difference: Boolean) : DrawOp

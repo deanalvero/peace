@@ -5,6 +5,12 @@ import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
@@ -101,20 +107,23 @@ private fun Playback.pointer(position: Offset, velocity: Offset, time: Long) {
     publish(29, time / 1000f)
 }
 
-internal fun Renderer.gestures(group: Group): Modifier {
+internal fun Renderer.gestures(group: Group, ripple: MutableInteractionSource?): Modifier {
     val events = group.modifiers.filterIsInstance<Attribute.Touch>()
     val drags = group.modifiers.filterIsInstance<Attribute.Drag>()
     val observe = group === player.scene.root && player.scene.systemIds.any { it in 13..16 || it == 29 }
-    if (!observe && events.isEmpty() && drags.isEmpty()) return Modifier
+    val transforms = group === player.scene.root && host.observeTransforms
+    if (ripple == null && !observe && !transforms && events.isEmpty() && drags.isEmpty()) return Modifier
     fun dispatch(event: Op) {
         for (handler in events) if (handler.event == event) player.dispatch(handler.actions, callbacks.value)
     }
-    return Modifier.pointerInput(player, group) {
+    return Modifier.pointerInput(player, group, host, transforms, ripple) {
         coroutineScope {
             var settling: Job? = null
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
                 settling?.cancel()
+                val press = PressInteraction.Press(down.position)
+                ripple?.tryEmit(press)
                 val tracker = VelocityTracker()
                 tracker.addPosition(down.uptimeMillis, down.position)
                 player.pointer(down.position, Offset.Zero, down.uptimeMillis)
@@ -124,7 +133,19 @@ internal fun Renderer.gestures(group: Group): Modifier {
                 var released = false
                 try {
                     while (true) {
-                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        val event = awaitPointerEvent()
+                        if (transforms && event.changes.count { it.pressed && it.previousPressed } >= 2) {
+                            val centroid = event.calculateCentroid()
+                            val pan = event.calculatePan()
+                            val zoom = event.calculateZoom()
+                            val rotation = event.calculateRotation()
+                            if (pan != Offset.Zero || zoom != 1f || rotation != 0f) {
+                                host.transform(centroid, pan, zoom, rotation, player)
+                                event.changes.forEach { it.consume() }
+                            }
+                            continue
+                        }
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
                         if (change.isConsumed && change.pressed) break
                         tracker.addPosition(change.uptimeMillis, change.position)
                         val velocity = tracker.calculateVelocity()
@@ -140,6 +161,7 @@ internal fun Renderer.gestures(group: Group): Modifier {
                         }
                     }
                 } finally {
+                    ripple?.tryEmit(if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press))
                     dispatch(if (released) Op.TouchUp else Op.TouchCancel)
                 }
                 if (released && active.isNotEmpty()) {

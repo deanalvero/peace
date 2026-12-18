@@ -3,6 +3,9 @@ package io.github.deanalvero.peace.internal
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.PathOperation
+import kotlin.math.cos
+import kotlin.math.sin
 
 internal class Segment(val kind: Int, val points: List<Scalar>)
 internal class PathData(val winding: Int, val segments: MutableList<Segment>)
@@ -36,8 +39,77 @@ internal fun Wire.segments(): MutableList<Segment> {
     return result
 }
 
-internal fun Variables.path(id: Int, blend: Tween? = null): Path? {
-    val source = scene.defaults[id]
+internal class CombinedPath(val first: Int, val second: Int, val operation: Int)
+
+internal fun Wire.pathFormula(): Formula {
+    val flags = int()
+    val start = scalar()
+    val stop = scalar()
+    val count = scalar()
+    val x = program(int())
+    val y = program(int())
+    return Formula { values ->
+        val loop = flags and 1 != 0
+        val samples = values.number(count).toInt().coerceIn(2, 4096)
+        val low = values.number(start)
+        val step = (values.number(stop) - low) / if (loop) samples else samples - 1
+        val points = List(samples) { index ->
+            val t = low + index * step
+            val a = x.evaluate(values, t)
+            val b = y.evaluate(values, t)
+            if (flags and 8 == 0) a to b else (a * cos(b)) to (a * sin(b))
+        }
+        Path().apply {
+            if (flags ushr 24 and 3 == 1) fillType = PathFillType.EvenOdd
+            moveTo(points.first().first, points.first().second)
+            fun at(i: Int) = points[if (loop) i.mod(samples) else i.coerceIn(0, samples - 1)]
+            for (i in 1..(if (loop) samples else samples - 1)) {
+                val (endX, endY) = at(i)
+                if (flags and 4 != 0) lineTo(endX, endY)
+                else {
+                    val (x0, y0) = at(i - 2)
+                    val (x1, y1) = at(i - 1)
+                    val (x3, y3) = at(i + 1)
+                    fun control(value: Float, from: Float, to: Float): Float =
+                        if (flags and 2 == 0) value else value.coerceIn(minOf(from, to), maxOf(from, to))
+                    cubicTo(
+                        control(x1 + (endX - x0) / 6, x1, endX),
+                        control(y1 + (endY - y0) / 6, y1, endY),
+                        control(endX - (x3 - x1) / 6, x1, endX),
+                        control(endY - (y3 - y1) / 6, y1, endY),
+                        endX, endY,
+                    )
+                }
+            }
+            if (loop) close()
+        }
+    }
+}
+
+internal fun Variables.path(id: Int, blend: Tween? = null): Path? =
+    resolvePath(id, blend, mutableMapOf(), 0)
+
+private fun Variables.resolvePath(id: Int, blend: Tween?, cache: MutableMap<Int, Path?>, depth: Int): Path? {
+    if (id in cache) return cache[id]
+    if (depth >= 24 || cache.size >= 128) return null
+    cache[id] = null
+    val source = value(id)
+    if (source is Path) return source.also { cache[id] = it }
+    if (source is CombinedPath) {
+        val left = resolvePath(source.first, null, cache, depth + 1) ?: return null
+        val right = resolvePath(source.second, null, cache, depth + 1) ?: return null
+        val op = when (source.operation) {
+            0 -> PathOperation.Difference
+            1 -> PathOperation.Intersect
+            2 -> PathOperation.ReverseDifference
+            3 -> PathOperation.Union
+            else -> PathOperation.Xor
+        }
+        val result = Path()
+        if (!result.op(left, right, op)) return null
+        cache[id] = result
+        return result
+    }
     val first = if (source is PathBlend) scene.defaults[source.first] else source
     if (first !is PathData) return null
     val tween = blend ?: (source as? PathBlend)?.tween
@@ -75,6 +147,7 @@ internal fun Variables.path(id: Int, blend: Tween? = null): Path? {
             17 -> path.reset()
         }
     }
+    cache[id] = path
     if (tween == null) return path
     val start = number(tween.start).coerceIn(0f, 1f)
     val stop = number(tween.stop).coerceIn(0f, 1f)

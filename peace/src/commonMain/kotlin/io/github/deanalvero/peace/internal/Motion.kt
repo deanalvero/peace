@@ -1,20 +1,25 @@
 package io.github.deanalvero.peace.internal
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -22,6 +27,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -86,6 +93,11 @@ internal fun Wire.motion(length: Int): Motion {
             if (count != 4 || parameter(2) !in 0f..1f || parameter(4) !in 0f..1f) fail("Invalid cubic easing")
             CubicBezierEasing(parameter(2), parameter(3), parameter(4), parameter(5))
         }
+        12 -> {
+            if (count < 2) fail("Insufficient spline points")
+            val points = List(count) { parameter(it + 2) }
+            Easing { value -> spline(points, value, false) }
+        }
         in 0..6, 13, 14 -> easing(type)
         else -> fail("Unsupported easing $type")
     }
@@ -120,12 +132,25 @@ internal fun Attribute.Animation.Transition(visible: Boolean, content: @Composab
     val enterTransition = when (enter) {
         2, 3 -> slideInHorizontally(tween(millis, easing = curve)) { if (enter == 2) it else -it }
         4, 5 -> slideInVertically(tween(millis, easing = curve)) { if (enter == 4) it else -it }
+        7 -> scaleIn(tween(millis, easing = curve)) + fadeIn(tween(millis, easing = curve))
         else -> fadeIn(tween(millis, easing = curve))
     }
     val exitTransition = when (exit) {
         2, 3 -> slideOutHorizontally(tween(millis, easing = curve)) { if (exit == 2) -it else it }
         4, 5 -> slideOutVertically(tween(millis, easing = curve)) { if (exit == 4) -it else it }
+        7 -> scaleOut(tween(millis, easing = curve)) + fadeOut(tween(millis, easing = curve))
         else -> fadeOut(tween(millis, easing = curve))
     }
-    AnimatedVisibility(visible, enter = enterTransition, exit = exitTransition) { content() }
+    AnimatedVisibility(visible, enter = enterTransition, exit = exitTransition) {
+        if (enter == 6 || exit == 6) {
+            val angle by transition.animateFloat(transitionSpec = { tween(millis, easing = curve) }) {
+                when (it) {
+                    EnterExitState.PreEnter -> if (enter == 6) -90f else 0f
+                    EnterExitState.PostExit -> if (exit == 6) 90f else 0f
+                    EnterExitState.Visible -> 0f
+                }
+            }
+            Box(Modifier.graphicsLayer { rotationZ = angle }) { content() }
+        } else content()
+    }
 }

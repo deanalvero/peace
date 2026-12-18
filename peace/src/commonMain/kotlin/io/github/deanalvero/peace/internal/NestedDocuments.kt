@@ -12,6 +12,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.deanalvero.peace.CoreDocument
+import io.github.deanalvero.peace.DiagnosticKind
 import io.github.deanalvero.peace.RcResolver
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.sync.Mutex
@@ -176,9 +177,16 @@ internal fun Renderer.Nested(node: Node, modifier: Modifier) {
     }
     key(source, pool, player, player.revision, node.id) {
         val current by produceState<Child?>(null) {
-            if (!pool.acquire()) return@produceState
+            if (!pool.acquire()) {
+                host.report(DiagnosticKind.Limit, "Child mount limit reached", node.id)
+                return@produceState
+            }
             try {
-                val document = pool.load(source) ?: return@produceState
+                val document = pool.load(source)
+                if (document == null) {
+                    host.report(DiagnosticKind.Resource, "Nested document unavailable", node.id)
+                    return@produceState
+                }
                 val child = Playback(document)
                 val bindings = ChildBindings(player, child, player.scene.mappings[node.id].orEmpty())
                 bindings.initialize()

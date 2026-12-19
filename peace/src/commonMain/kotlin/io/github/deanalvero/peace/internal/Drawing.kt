@@ -236,7 +236,6 @@ private class Painter(
                     is DrawOp.Glyphs -> glyphs(op, values, brush.alpha)
                     is DrawOp.Measure -> values.outputs[op.id] = measure(op, values, brush, measurer)
                     is DrawOp.Along -> {
-                        val curve = values.measurePath(op.path) ?: continue
                         val text = values.text(op.text) ?: continue
                         val horizontal = values.number(op.horizontal)
                         val vertical = values.number(op.vertical)
@@ -245,6 +244,9 @@ private class Painter(
                             text.take(1024), brush.textStyle(this), softWrap = false, maxLines = 1,
                         )
                         val origin = layout.getLineLeft(0)
+                        val curve = if (op.circle == null) values.measurePath(values.paintTarget(op.path))
+                            else op.circle.curve(values, layout.getLineRight(0) - origin)
+                        if (curve == null) continue
                         val seen = mutableSetOf<Pair<Float, Float>>()
                         for (index in 0 until layout.getLineEnd(0, visibleEnd = true)) {
                             if (--remaining <= 0) break
@@ -269,10 +271,14 @@ private class Painter(
                         if (op.flags and 2 != 0) canvas.rotate(atan2(tangent.y, tangent.x) * 57.29578f)
                         canvas.translate(0f, values.number(op.offset))
                     }
-                    is DrawOp.Bitmap -> if (op.id !in targets) {
-                        bitmap(op, values, brush.alpha, brush.filter, brush.blend, brush.quality)
+                    is DrawOp.Bitmap -> {
+                        val id = values.paintTarget(op.id)
+                        if (id in targets) continue
+                        val mask = (values.scene.defaults[id] as? ImageSource)?.alphaOnly == true
+                        val filter = if (mask && brush.filter == null) ColorFilter.tint(brush.color) else brush.filter
+                        bitmap(op, id, values, brush.alpha, filter, brush.blend, brush.quality)
                     }
-                    is DrawOp.Path -> values.path(op.id, op.tween)?.let { path ->
+                    is DrawOp.Path -> values.path(values.paintTarget(op.id), op.tween)?.let { path ->
                         brush.styles { style ->
                             drawPath(path, brush.paint, brush.alpha, style, brush.filter, brush.blend)
                         }
@@ -413,8 +419,11 @@ private fun DrawScope.label(
     val text = player.text(op.id) ?: return
     val start = op.start.coerceIn(0, text.length)
     val end = if (op.end == -1) text.length else op.end.coerceIn(start, text.length)
+    if (start == end) return
+    val from = op.contextStart.takeIf { it in 0..start } ?: start
+    val to = if (op.contextEnd == -1) text.length else op.contextEnd.coerceIn(end, text.length)
     val layout = measurer.measure(
-        text.substring(start, end),
+        text.substring(from, to),
         style = TextStyle(
             color = brush.color,
             fontSize = brush.size.toSp(),
@@ -436,6 +445,15 @@ private fun DrawScope.label(
             y -= layout.size.height * (1f - panY) / 2f
         }
     }
-    val position = Offset(x, y)
-    drawText(layout, topLeft = position, alpha = brush.alpha)
+    if (start == from && end == to) {
+        drawText(layout, topLeft = Offset(x, y), alpha = brush.alpha, blendMode = brush.blend)
+    } else {
+        val a = layout.getHorizontalPosition(start - from, true)
+        val b = layout.getHorizontalPosition(end - from, true)
+        val left = minOf(a, b)
+        val width = kotlin.math.abs(a - b)
+        clipRect(x, y, x + width, y + layout.size.height) {
+            drawText(layout, topLeft = Offset(x - left, y), alpha = brush.alpha, blendMode = brush.blend)
+        }
+    }
 }

@@ -6,6 +6,11 @@ import kotlin.math.*
 internal class FloatProgram(private val tokens: List<Scalar>) {
     fun reads(id: Int): Boolean = tokens.any { it.variable == id }
 
+    fun hasContinuousInput(continuous: (Int) -> Boolean): Boolean = tokens.any {
+        val id = it.variable ?: return@any false
+        if (id >= FLOAT_OP) id == FLOAT_OP + 39 || id == FLOAT_OP + 42 else continuous(id)
+    }
+
     fun evaluate(values: Values, x: Float = 0f, y: Float = 0f, z: Float = 0f): Float {
         val stack = FloatArray(tokens.size + 1)
         val registers = FloatArray(4)

@@ -83,7 +83,7 @@ public fun RemoteDocumentPlayer(
     val density = LocalDensity.current
     val dark = darkTheme
     val host = LocalRemotePlayerHost.current
-    val pool = remember(playback, rcResolver) { DocumentPool(rcResolver) }
+    val pool = remember(playback, rcResolver) { DocumentPool(rcResolver, state.document.allowTextOnCircle) }
     val renderer = remember(
         playback, density, dark, debugMode, bitmapLoader, typefaceResolver, customSupport, pool, host,
     ) {

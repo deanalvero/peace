@@ -11,7 +11,22 @@ import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -112,8 +127,7 @@ internal fun Renderer.gestures(group: Group, ripple: MutableInteractionSource?):
     val drags = group.modifiers.filterIsInstance<Attribute.Drag>()
     val observe = group === player.scene.root && player.scene.systemIds.any { it in 13..16 || it == 29 }
     val transforms = group === player.scene.root && host.observeTransforms
-    val routed = group.modifiers.any { it is PropertyOp.Event && it.type == 1 }
-    if (!routed && ripple == null && !observe && !transforms && events.isEmpty() && drags.isEmpty()) return Modifier
+    if (ripple == null && !observe && !transforms && events.isEmpty() && drags.isEmpty()) return Modifier
     fun dispatch(event: Op) {
         for (handler in events) if (handler.event == event) player.dispatch(handler.actions, callbacks.value)
     }
@@ -128,20 +142,6 @@ internal fun Renderer.gestures(group: Group, ripple: MutableInteractionSource?):
                 val tracker = VelocityTracker()
                 tracker.addPosition(down.uptimeMillis, down.position)
                 player.pointer(down.position, Offset.Zero, down.uptimeMillis)
-                var location = down.position
-                var speed = Offset.Zero
-                fun route(subtype: Int): Boolean {
-                    if (!routed) return false
-                    val data = floatArrayOf(down.id.value.toFloat(), location.x, location.y, speed.x, speed.y)
-                    var consumed = false
-                    for (pass in 0..3) {
-                        val metadata = (subtype shl 2) or pass or if (consumed) 128 else 0
-                        val flags = player.event(group, 1, metadata, data, callbacks.value)
-                        if (flags and 1 != 0) consumed = true
-                    }
-                    return consumed
-                }
-                if (route(0)) down.consume()
                 dispatch(Op.TouchDown)
                 val active = drags.map { DragSession(player, it) }
                 var previous = down.uptimeMillis
@@ -165,10 +165,7 @@ internal fun Renderer.gestures(group: Group, ripple: MutableInteractionSource?):
                         tracker.addPosition(change.uptimeMillis, change.position)
                         val velocity = tracker.calculateVelocity()
                         player.pointer(change.position, Offset(velocity.x, velocity.y), change.uptimeMillis)
-                        location = change.position
-                        speed = Offset(velocity.x, velocity.y)
                         if (change.position != change.previousPosition) {
-                            if (route(2)) change.consume()
                             for (session in active) session.move(change.uptimeMillis - previous)
                             if (active.isNotEmpty()) change.consume()
                             previous = change.uptimeMillis
@@ -180,7 +177,6 @@ internal fun Renderer.gestures(group: Group, ripple: MutableInteractionSource?):
                     }
                 } finally {
                     ripple?.tryEmit(if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press))
-                    route(if (released) 1 else 3)
                     dispatch(if (released) Op.TouchUp else Op.TouchCancel)
                 }
                 if (released && active.isNotEmpty()) {
@@ -188,5 +184,186 @@ internal fun Renderer.gestures(group: Group, ripple: MutableInteractionSource?):
                 }
             }
         }
+    }
+}
+
+private val keyCodes by lazy {
+    buildMap<Key, Int> {
+        fun codes(first: Int, keys: List<Key>) {
+            keys.forEachIndexed { index, key ->
+                if (key != Key.Unknown && key !in this) put(key, first + index)
+            }
+        }
+        codes(3, listOf(Key.SystemHome, Key.Back))
+        codes(7, listOf(
+            Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine,
+            Key.Multiply, Key.Pound, Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
+            Key.DirectionCenter, Key.VolumeUp, Key.VolumeDown, Key.Power, Key.Camera, Key.Clear,
+        ))
+        codes(29, listOf(
+            Key.A, Key.B, Key.C, Key.D, Key.E, Key.F, Key.G, Key.H, Key.I, Key.J, Key.K, Key.L, Key.M,
+            Key.N, Key.O, Key.P, Key.Q, Key.R, Key.S, Key.T, Key.U, Key.V, Key.W, Key.X, Key.Y, Key.Z,
+            Key.Comma, Key.Period, Key.AltLeft, Key.AltRight, Key.ShiftLeft, Key.ShiftRight, Key.Tab,
+            Key.Spacebar, Key.Symbol, Key.Browser, Key.Envelope, Key.Enter, Key.Backspace, Key.Grave, Key.Minus,
+            Key.Equals, Key.LeftBracket, Key.RightBracket, Key.Backslash, Key.Semicolon, Key.Apostrophe,
+            Key.Slash, Key.At, Key.Number, Key.HeadsetHook, Key.Focus, Key.Plus, Key.Menu, Key.Notification,
+            Key.Search, Key.MediaPlayPause, Key.MediaStop, Key.MediaNext, Key.MediaPrevious, Key.MediaRewind,
+            Key.MediaFastForward,
+        ))
+        codes(92, listOf(Key.PageUp, Key.PageDown))
+        codes(111, listOf(
+            Key.Escape, Key.Delete, Key.CtrlLeft, Key.CtrlRight, Key.CapsLock, Key.ScrollLock, Key.MetaLeft,
+            Key.MetaRight, Key.Function, Key.PrintScreen, Key.Break, Key.MoveHome, Key.MoveEnd, Key.Insert,
+            Key.Forward, Key.MediaPlay, Key.MediaPause, Key.MediaClose, Key.MediaEject, Key.MediaRecord,
+            Key.F1, Key.F2, Key.F3, Key.F4, Key.F5, Key.F6, Key.F7, Key.F8, Key.F9, Key.F10, Key.F11, Key.F12,
+            Key.NumLock, Key.NumPad0, Key.NumPad1, Key.NumPad2, Key.NumPad3, Key.NumPad4, Key.NumPad5, Key.NumPad6,
+            Key.NumPad7, Key.NumPad8, Key.NumPad9, Key.NumPadDivide, Key.NumPadMultiply, Key.NumPadSubtract,
+            Key.NumPadAdd, Key.NumPadDot, Key.NumPadComma, Key.NumPadEnter, Key.NumPadEquals,
+            Key.NumPadLeftParenthesis, Key.NumPadRightParenthesis,
+        ))
+        codes(277, listOf(Key.Cut, Key.Copy, Key.Paste))
+    }
+}
+
+internal fun remoteKeyCode(key: Key): Int = keyCodes[key] ?: 0
+
+@Composable
+internal fun Renderer.eventHandlers(group: Group): Modifier {
+    var result: Modifier = Modifier
+    if (group.modifiers.any { it is PropertyOp.Event && it.type == 2 }) {
+        val pressed = remember(group, player) { mutableMapOf<Key, Int>() }
+        fun keyEvent(event: KeyEvent, pass: Int): Boolean {
+            val subtype = when (event.type) {
+                KeyEventType.KeyDown -> 1
+                KeyEventType.KeyUp -> 2
+                else -> return false
+            }
+            val key = event.key
+            if (pass == 1) {
+                if (subtype == 1) pressed[key] = (pressed[key] ?: -1) + 1
+                else pressed.remove(key)
+            }
+            var meta = 0
+            if (event.isShiftPressed) meta = meta or 1
+            if (event.isAltPressed) meta = meta or 2
+            if (event.isCtrlPressed) meta = meta or 4096
+            if (event.isMetaPressed) meta = meta or 65536
+            val data = floatArrayOf(remoteKeyCode(key).toFloat(), meta.toFloat(), (pressed[key] ?: 0).toFloat())
+            return player.event(group, 2, (pass shl 8) or subtype, data, callbacks.value) and 1 != 0
+        }
+        result = result.onFocusChanged { if (!it.hasFocus) pressed.clear() }
+            .onPreviewKeyEvent { keyEvent(it, 1) }
+            .onKeyEvent { keyEvent(it, 2) }
+    }
+    if (group.modifiers.any { it is PropertyOp.Event && it.type == 1 }) {
+        result = result.then(pointerHandlers(group))
+    }
+    return result
+}
+
+internal class PointerSlots {
+    private var mask = 0
+
+    fun acquire(): Int? {
+        val index = mask.inv().countTrailingZeroBits()
+        if (index >= 32) return null
+        mask = mask or (1 shl index)
+        return index
+    }
+
+    fun release(index: Int) {
+        mask = mask and (1 shl index).inv()
+    }
+}
+
+private class TrackedPointer(val slot: Int, var position: Offset) {
+    val velocity = VelocityTracker()
+    var selfConsumed = false
+    var accepted = false
+}
+
+private fun Renderer.pointerHandlers(group: Group): Modifier = Modifier.pointerInput(player, group, callbacks) {
+    val slots = PointerSlots()
+    val tracked = mutableMapOf<Long, TrackedPointer>()
+    fun send(point: TrackedPointer, pass: Int, subtype: Int, consumed: Boolean): Boolean {
+        val speed = if (subtype == 1) point.velocity.calculateVelocity() else null
+        val metadata = pass or (subtype shl 2) or (if (consumed) 128 else 0)
+        val data = floatArrayOf(
+            point.slot.toFloat(), point.position.x, point.position.y, speed?.x ?: 0f, speed?.y ?: 0f,
+        )
+        return player.event(group, 1, metadata, data, callbacks.value) and 1 != 0
+    }
+    fun cancel(id: Long, allPasses: Boolean = false) {
+        val point = tracked.remove(id) ?: return
+        slots.release(point.slot)
+        if (!point.accepted) return
+        if (!allPasses) {
+            send(point, 2, 3, false)
+            return
+        }
+        var consumed = false
+        for (pass in 1..3) {
+            if (send(point, pass, 3, consumed)) consumed = true
+        }
+    }
+    try {
+        awaitPointerEventScope {
+            while (true) {
+                for (pass in PointerEventPass.entries) {
+                    val event = awaitPointerEvent(pass)
+                    val initial = pass == PointerEventPass.Initial
+                    val finalPass = pass == PointerEventPass.Final
+                    for (change in event.changes) {
+                        val id = change.id.value
+                        val down = change.pressed && !change.previousPressed
+                        val up = !change.pressed && change.previousPressed
+                        if (initial && down) {
+                            val slot = slots.acquire() ?: continue
+                            tracked[id] = TrackedPointer(slot, change.position)
+                        }
+                        val point = tracked[id] ?: continue
+                        if (initial) {
+                            point.position = change.position
+                            point.selfConsumed = false
+                            point.velocity.addPosition(change.uptimeMillis, point.position)
+                        }
+                        if (pass == PointerEventPass.Main) {
+                            val external = change.isConsumed && !point.selfConsumed
+                            if (down) point.accepted = !external
+                            else if (external) {
+                                cancel(id)
+                                continue
+                            }
+                        }
+                        val subtype = when {
+                            down -> 0
+                            up -> 1
+                            change.position != change.previousPosition -> 2
+                            else -> -1
+                        }
+                        if (subtype >= 0 && send(point, pass.ordinal + 1, subtype, change.isConsumed)
+                            && !finalPass && !change.isConsumed
+                        ) {
+                            change.consume()
+                            point.selfConsumed = true
+                        }
+                        if (finalPass) {
+                            if (up || !point.accepted) {
+                                tracked.remove(id)
+                                slots.release(point.slot)
+                            } else if (!down && change.isConsumed && !point.selfConsumed) {
+                                cancel(id)
+                            }
+                        }
+                    }
+                    if (pass == PointerEventPass.Main && tracked.isNotEmpty()) {
+                        val missing = tracked.keys.filter { id -> event.changes.none { it.id.value == id } }
+                        missing.forEach { cancel(it) }
+                    }
+                }
+            }
+        }
+    } finally {
+        tracked.keys.toList().forEach { cancel(it, allPasses = true) }
     }
 }

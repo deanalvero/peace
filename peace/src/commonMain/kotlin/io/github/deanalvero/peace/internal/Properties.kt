@@ -105,14 +105,22 @@ internal class ComponentProperties(private val player: Playback) {
 
 internal fun Playback.event(group: Group, type: Int, metadata: Int, data: FloatArray, callbacks: Callbacks): Int {
     var flags = 0
-    for (handler in group.modifiers.filterIsInstance<PropertyOp.Event>()) {
-        if (handler.type != type || handler.filter != metadata) continue
+    val bubble = type == 1 && metadata and 3 == 2 || type == 2 && metadata ushr 8 == 2
+    val modifiers = group.modifiers
+    var current = metadata
+    for (index in modifiers.indices) {
+        val handler = modifiers[if (bubble) modifiers.lastIndex - index else index] as? PropertyOp.Event ?: continue
+        if (handler.type != type || handler.filter != current) continue
         for (i in 0 until minOf(data.size, handler.fields.size)) {
             if (handler.fields[i] != 0 && data[i].isFinite()) write(handler.fields[i], data[i])
         }
         if (handler.condition?.evaluate(Values(this)) == 0f) continue
         dispatch(handler.actions, callbacks)
         flags = flags or handler.flags
+        if (handler.flags and 1 != 0) {
+            if (type == 2) break
+            if (type == 1) current = current or 128
+        }
     }
     return flags
 }

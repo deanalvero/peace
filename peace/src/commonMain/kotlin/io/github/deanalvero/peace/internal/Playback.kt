@@ -13,6 +13,7 @@ import io.github.deanalvero.peace.DiagnosticKind
 import io.github.deanalvero.peace.EmptyHost
 import io.github.deanalvero.peace.RemotePlayerHost
 import io.github.deanalvero.peace.StateUpdater
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -24,6 +25,9 @@ internal abstract class Variables {
         is Formula -> Values(this).get(id)
         else -> source
     }
+
+    fun paintTarget(id: Int): Int =
+        if (id and IndirectId != 0) int(id and IndirectId.inv()) else id
 
     fun text(id: Int): String? = value(id) as? String
     fun int(id: Int, fallback: Int = 0): Int = (value(id) as? Number)?.toInt() ?: fallback
@@ -49,6 +53,9 @@ internal class Playback(
         get() = parent?.host ?: field
     override val scene = document.scene
     val componentSizes = mutableStateMapOf<Int, IntSize>()
+    val imageRequests by lazy {
+        scene.defaults.filterValues { it is ImageSource }.mapValues { MutableStateFlow(false) }
+    }
     private val pixels by lazy {
         scene.defaults.mapNotNull { (id, entry) ->
             (entry as? ImageSource)?.let { id to it.width * it.height }
@@ -71,15 +78,19 @@ internal class Playback(
     private val animated = mutableStateMapOf<Int, State<Float>>()
     private val builtin = Array(36) { mutableStateOf<Any?>(null) }
 
+    val startClockMillis: Long
+
     init {
         if (parent == null) {
             val now = clock.now()
-            publish(LOADED, now.toEpochMilliseconds())
-            publish(NOW, now.toEpochMilliseconds())
+            startClockMillis = now.toEpochMilliseconds()
+            publish(LOADED, startClockMillis)
+            publish(NOW, startClockMillis)
             updateTime(now)
+        } else {
+            startClockMillis = parent.startClockMillis
         }
-        publish(10, 0f)
-        publish(28, scene.header.api.toFloat())
+        publish(28, PlayerApiLevel.toFloat())
     }
 
     val properties: ComponentProperties = parent?.properties ?: ComponentProperties(this)
@@ -146,7 +157,8 @@ internal class Playback(
     override fun setUserLocalString(stringName: String, value: String?) = put("USER:$stringName", 0, value)
 
     override fun raw(id: Int): Any? = overrides[id] ?: animated[id]?.value
-        ?: (if (id in 1..35) builtin[id].value else system[id]) ?: locals[id] ?: parent?.raw(id) ?: scene.defaults[id]
+        ?: (if (id in 1..35) builtin[id].value else system[id]) ?: locals[id] ?: parent?.raw(id)
+        ?: scene.defaults[id].also { if (it is ImageSource) imageRequests[id]?.value = true }
 
     fun forCanvas(width: Float, height: Float): Variables {
         if (7 !in scene.systemIds && 8 !in scene.systemIds) return this
@@ -159,6 +171,8 @@ internal class Playback(
             }
         }
     }
+
+    fun acceptsClick(trigger: Int): Boolean = trigger == 0 || scene.header.fields[26] != 1
 
     fun dispatch(actions: List<Action>, callbacks: Callbacks) {
         var remaining = 20_000
@@ -200,6 +214,9 @@ internal class Playback(
                             }
                             1 -> int(action.value)
                             2 -> text(action.value)
+                            3 -> (value(action.value) as? FloatList)?.items?.let { items ->
+                                FloatArray(items.size) { index -> number(items[index]) }
+                            }
                             else -> null
                         }
                         callbacks.named(text(action.name).orEmpty(), payload, this@Playback)

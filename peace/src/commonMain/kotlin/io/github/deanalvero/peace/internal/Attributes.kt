@@ -11,14 +11,25 @@ internal fun Wire.surface(border: Boolean): Attribute.Surface {
 }
 
 internal fun Wire.graphics(): Attribute.Graphics {
-    val fields = mutableMapOf<Int, Scalar>()
+    val floats = mutableMapOf<Int, Scalar>()
+    val integers = mutableMapOf<Int, Int>()
     repeat(count(int(), 22)) {
         val tag = int()
         val key = tag and 63
-        if (tag ushr 10 != 1 || key !in 0..12 || key == 9) fail("Unsupported graphics field $tag")
-        fields[key] = scalar()
+        if (key > 21 || tag and 0x3c0 != 0) fail("Unsupported graphics field $tag")
+        when (tag ushr 10) {
+            0 -> {
+                integers[key] = if (key == 14 || key == 15) id() else int()
+                floats.remove(key)
+            }
+            1 -> {
+                floats[key] = scalar()
+                integers.remove(key)
+            }
+            else -> fail("Unknown graphics value type")
+        }
     }
-    return Attribute.Graphics(fields)
+    return Attribute.Graphics(floats, integers)
 }
 
 internal fun Wire.legacyStyle(): Map<Int, Int> {

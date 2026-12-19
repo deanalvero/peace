@@ -46,6 +46,21 @@ internal data class Scene(
     val bufferOwners: Map<Int, Int> = emptyMap(),
     val operations: Map<Int, Int> = emptyMap(),
 ) {
+    val scrollDirections: Int by lazy {
+        var directions = ((header.fields[32] as? Int ?: 0) or (behavior?.scroll ?: 0)) and 3
+        fun visit(group: Group) {
+            for (attribute in group.modifiers) {
+                if (attribute is Attribute.Scroll) directions = directions or if (attribute.horizontal) 1 else 2
+            }
+            for (child in group.children) {
+                if (directions == 3) break
+                visit(child.content)
+            }
+        }
+        visit(root)
+        directions
+    }
+
     private val measurementsByComponent = measurements.groupBy { it.component }
 
     fun measurementsFor(node: Node): List<Measurement> {
@@ -104,6 +119,7 @@ internal class ImageSource(
     val componentSized: Boolean = false,
     val componentId: Int = 0,
     val file: Boolean = false,
+    val alphaOnly: Boolean = false,
 )
 internal data class ColorSpec(val id: Int?, val rgba: List<Scalar>)
 internal data class ClickArea(
@@ -122,7 +138,7 @@ internal sealed interface Attribute {
     data class Padding(val edges: List<Scalar>) : Attribute
     data class Offset(val x: Scalar, val y: Scalar) : Attribute
     data class ZIndex(val z: Scalar) : Attribute
-    data class Graphics(val properties: Map<Int, Scalar>) : Attribute
+    data class Graphics(val properties: Map<Int, Scalar>, val integers: Map<Int, Int>) : Attribute
     data class Clip(val radii: List<Scalar>?) : Attribute
     data class Surface(
         val color: ColorSpec,
@@ -181,7 +197,10 @@ internal sealed interface DrawOp {
     class Compare(val rule: ParticleRule, val body: Group) : DrawOp
     class Simulate(val step: ParticleStep, val body: Group) : DrawOp
     class Measure(val id: Int, val text: Int, val type: Int, val font: Int = -1, val spacing: Scalar = Scalar.Zero) : DrawOp
-    class Along(val text: Int, val path: Int, val vertical: Scalar, val horizontal: Scalar) : DrawOp
+    class Along(
+        val text: Int, val path: Int, val vertical: Scalar, val horizontal: Scalar,
+        val circle: CircleText? = null,
+    ) : DrawOp
     class PathMatrix(val path: Int, val percent: Scalar, val offset: Scalar, val flags: Int) : DrawOp
     class Glyphs(
         val text: Int, val font: Int, val start: Scalar, val end: Scalar,
@@ -208,6 +227,8 @@ internal sealed interface DrawOp {
         val y: Scalar,
         val rtl: Boolean,
         val anchor: Anchor? = null,
+        val contextStart: Int = start,
+        val contextEnd: Int = end,
     ) : DrawOp
 }
 

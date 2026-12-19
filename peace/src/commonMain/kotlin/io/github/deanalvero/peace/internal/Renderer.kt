@@ -29,21 +29,24 @@ import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import io.github.deanalvero.peace.BitmapLoader
 import io.github.deanalvero.peace.ComposeCustomSupport
@@ -51,6 +54,27 @@ import io.github.deanalvero.peace.CustomComponentScope
 import io.github.deanalvero.peace.LocalCustomComponent
 import io.github.deanalvero.peace.RemotePlayerHost
 import io.github.deanalvero.peace.TypefaceResolver
+
+private class MeasurementState {
+    val previous = mutableMapOf<Int, Float>()
+    var size: IntSize? = null
+}
+
+internal class DocumentPlacement {
+    var root: LayoutCoordinates? = null
+}
+
+internal fun Measurement.resolve(size: IntSize, padding: IntSize, parent: Offset, root: Offset): Float =
+    when (kind) {
+        0 -> size.width.toFloat()
+        1 -> size.height.toFloat()
+        2 -> parent.x
+        3 -> parent.y
+        4 -> root.x
+        5 -> root.y
+        6 -> (size.width - padding.width).coerceAtLeast(0).toFloat()
+        else -> (size.height - padding.height).coerceAtLeast(0).toFloat()
+    }
 
 internal data class Renderer(
     val player: Playback,
@@ -63,12 +87,15 @@ internal data class Renderer(
     val customSupport: ComposeCustomSupport?,
     val pool: DocumentPool,
     val host: RemotePlayerHost,
+    val placement: DocumentPlacement = DocumentPlacement(),
+    val trustedContent: Boolean = host.trustedContent,
     val ancestors: Set<DocumentSource> = emptySet(),
     val hostCallbacks: State<Callbacks> = callbacks,
     val input: Node? = null,
     val probe: Boolean = false,
     val repeats: Int = 1,
     val transition: ElementTransition? = null,
+    val inheritedAnimation: Attribute.Animation? = null,
 ) {
     fun dimension(value: Scalar, inDp: Boolean = player.scene.header.densityMode == 2): Dp {
         val raw = player.number(value)
@@ -88,8 +115,8 @@ internal data class Renderer(
             modifier.semantics { contentDescription = description }
         } else modifier
         val bounds = if (debug) outer.border(1.dp, Color(0xAAEC407A)) else outer
-        Box(bounds.clipToBounds().onSizeChanged { player.updateSize(it.width, it.height) }) {
-            val viewport = when (scene.header.fields[32] ?: scene.behavior?.scroll) {
+        Box(bounds.clipToBounds().onPlaced { placement.root = it }.onSizeChanged { player.updateSize(it.width, it.height) }) {
+            val viewport = when (scene.behavior?.scroll) {
                 1 -> Modifier.horizontalScroll(rememberScrollState())
                 2 -> Modifier.verticalScroll(rememberScrollState())
                 else -> Modifier
@@ -147,11 +174,12 @@ internal data class Renderer(
         val flag = visibility?.let { player.int(it.id, 1) } ?: 1
         val removed = flag == 0 || flag and 16 != 0
         val visible = flag == 1 || flag and 32 != 0
-        val animation = group.modifiers.filterIsInstance<Attribute.Animation>().lastOrNull()
-        if (!host.reduceMotion && animation != null && visibility != null) {
-            animation.Transition(!removed && visible) { Content(node, start, true) }
+        val animation = group.animation ?: inheritedAnimation
+        val renderer = if (animation == inheritedAnimation) this else copy(inheritedAnimation = animation)
+        if (!host.reduceMotion && !probe && animation != null && animation.id != 0 && visibility != null) {
+            animation.Transition(!removed && visible) { renderer.Content(node, start, true) }
         } else if (!removed) {
-            Content(node, start, visible)
+            renderer.Content(node, start, visible)
         }
     }
 
@@ -161,10 +189,10 @@ internal data class Renderer(
         val group = node.content
         val base = if (debug) start.border(1.dp, Color(0xAAEC407A)) else start
         val animationId = node.animationId.takeUnless { it == -1 || it == 0 }
-            ?: group.modifiers.filterIsInstance<Attribute.Animation>().lastOrNull()?.id
+            ?: group.animation?.id
         val shared = if (probe || animationId == null || animationId == -1 || animationId == 0) null
         else transition?.modifier(animationId)
-        val modifier = attributes(base.then(shared ?: Modifier), group, visible).then(measurements(node))
+        val modifier = attributes(base.then(shared ?: Modifier).then(measurements(node)), group, visible)
         val gap = dimension(node.gap).coerceAtLeast(0.dp)
         when (node.layout) {
             Layout.Root, Layout.Box, Layout.Canvas -> {
@@ -220,7 +248,11 @@ internal data class Renderer(
                 if (plugin == null || probe) {
                     Box(modifier) { Children(group) }
                 } else {
-                    val scope = remember(node, player, callbacks) { CustomComponentScope(player, node, callbacks) }
+                    val scope = remember(node, this) {
+                        CustomComponentScope(player, node, callbacks) { index, childModifier ->
+                            Component(group.children[index], childModifier)
+                        }
+                    }
                     key(scope.config) {
                         CompositionLocalProvider(LocalCustomComponent provides scope) {
                             plugin.Content(scope.config, scope.properties, modifier) { Children(group) }
@@ -252,21 +284,41 @@ internal data class Renderer(
         val ids = remember(player, node) { player.scene.measurementsFor(node) }
         val buffers = player.scene.bufferOwners.isNotEmpty()
         if (ids.isEmpty() && !buffers) return Modifier
-        return Modifier.onGloballyPositioned { coordinates ->
-            if (buffers) {
-                player.componentSizes[node.id] = coordinates.size
-                for (id in node.content.contentIds) player.componentSizes[id] = coordinates.size
+        val padding = if (ids.any { it.kind == 6 || it.kind == 7 }) {
+            var horizontal = 0
+            var vertical = 0
+            for (item in node.content.modifiers) if (item is Attribute.Padding) {
+                fun px(i: Int) = with(density) { dimension(item.edges[i]).coerceAtLeast(0.dp).roundToPx() }
+                horizontal += px(0) + px(2)
+                vertical += px(1) + px(3)
             }
+            IntSize(horizontal, vertical)
+        } else IntSize.Zero
+        val state = remember(node, player) { MeasurementState() }
+        fun publish(size: IntSize, parent: Offset, root: Offset, contentOnly: Boolean) {
             for (binding in ids) {
-                val value = when (binding.kind) {
-                    0, 6 -> coordinates.size.width.toFloat()
-                    1, 7 -> coordinates.size.height.toFloat()
-                    2 -> coordinates.positionInParent().x
-                    3 -> coordinates.positionInParent().y
-                    4 -> coordinates.positionInRoot().x
-                    else -> coordinates.positionInRoot().y
-                }
+                if (contentOnly && binding.kind < 6) continue
+                val value = binding.resolve(size, padding, parent, root)
+                val old = state.previous[binding.id]
+                if (old != null && (old == value || binding.kind in 4..5 && kotlin.math.abs(old - value) <= 2f)) continue
+                state.previous[binding.id] = value
                 player.publish(binding.id, value)
+            }
+        }
+        if (ids.any { it.kind >= 6 }) {
+            SideEffect { state.size?.let { publish(it, Offset.Zero, Offset.Zero, true) } }
+        }
+        return Modifier.onPlaced { coordinates ->
+            val size = coordinates.size
+            state.size = size
+            if (buffers) {
+                player.componentSizes[node.id] = size
+                for (id in node.content.contentIds) player.componentSizes[id] = size
+            }
+            if (ids.isNotEmpty()) {
+                val root = placement.root?.takeIf { it.isAttached }
+                val offset = root?.localPositionOf(coordinates, Offset.Zero) ?: Offset.Zero
+                publish(size, coordinates.positionInParent(), offset, false)
             }
         }
     }
@@ -280,6 +332,9 @@ internal data class Renderer(
             Image(
                 bitmap, contentDescription = null, modifier = modifier,
                 alpha = player.number(node.alpha, 1f).coerceIn(0f, 1f),
+                colorFilter = if ((player.scene.defaults[node.dataId] as? ImageSource)?.alphaOnly == true) {
+                    ColorFilter.tint(Color.Black)
+                } else null,
                 contentScale = when (node.scale) {
                     0, 7 -> ContentScale.None
                     1 -> ContentScale.Inside

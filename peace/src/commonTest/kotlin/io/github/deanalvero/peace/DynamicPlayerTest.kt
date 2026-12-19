@@ -197,6 +197,17 @@ class DynamicPlayerTest {
     }
 
     @Test
+    fun embeddedPngUsesTheSharedDecoderAndRetainsAlphaMode() {
+        val png = assertNotNull(assertIs<ImageSource>(CoreDocument.decode(dynamic).scene.defaults[62]).bytes)
+        fun bytes(type: Int) = dynamic.copyOf(29) + byteArrayOf(101) + words(50, type shl 16 or 2, 1, png.size) + png
+        val report = CoreDocument.preflight(bytes(0))
+        assertTrue(report.canPlay)
+        assertTrue(PlayerCapability.EmbeddedImages in assertNotNull(report.inspection).capabilities)
+        assertTrue(assertIs<ImageSource>(CoreDocument.decode(bytes(4)).scene.defaults[50]).alphaOnly)
+        assertFailsWith<DocumentException> { CoreDocument.decode(bytes(1)) }
+    }
+
+    @Test
     fun rejectsCorruptPathsPaintAndPngDimensions() {
         assertFailsWith<DocumentException> { document(byteArrayOf(123) + words(50, 1, Scalar.reference(14).bits)) }
         assertFailsWith<DocumentException> { document(byteArrayOf(40) + words(4, 11, 2, 0, 1)) }

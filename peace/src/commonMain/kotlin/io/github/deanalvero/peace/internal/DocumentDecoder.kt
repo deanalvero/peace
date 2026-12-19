@@ -4,7 +4,7 @@ import io.github.deanalvero.peace.DiagnosticKind
 import io.github.deanalvero.peace.DocumentException
 import io.github.deanalvero.peace.PlayerDiagnostic
 
-internal class DocumentDecoder(bytes: ByteArray) {
+internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: Boolean) {
     private val wire = Wire(bytes)
     private val header = wire.header()
     private val notices = mutableListOf<PlayerDiagnostic>()
@@ -26,7 +26,7 @@ internal class DocumentDecoder(bytes: ByteArray) {
 
     fun decode(): Scene {
         val root = group(0)
-        for (key in listOf(15, 17, 18, 23, 24, 25, 26, 28, 29, 30, 33)) {
+        for (key in listOf(15, 17, 18, 23, 24, 25, 28, 29, 30, 33)) {
             if (header.fields[key] != null && header.fields[key] != 0) {
                 notices += PlayerDiagnostic(DiagnosticKind.Unsupported, "Header feature $key uses player defaults", id = key)
             }
@@ -80,6 +80,7 @@ internal class DocumentDecoder(bytes: ByteArray) {
             Op.BitmapPath, Op.AnchorBitmapText, Op.DynamicList, Op.ListUpdate, Op.ThemeColor,
             Op.IdLookup, Op.MatrixPath, Op.PathExpression, Op.Wake, Op.Skip, Op.Offscreen ->
                 header.api >= 7 && family != 0
+            Op.CircleText -> header.api >= 7 && allowTextOnCircle
             Op.Shader -> header.api == 6 || family == 0x200
             Op.Font -> header.api >= 7 && family == 0x200
             Op.PropertyBundle, Op.PropertyLookup, Op.PropertyListener, Op.EventHandler,
@@ -117,12 +118,12 @@ internal class DocumentDecoder(bytes: ByteArray) {
         val length = int()
         if (length < 0 || condition == 0) fail("Invalid skip")
         val skip = when (condition) {
-            1 -> 8 < value
-            2 -> 8 > value
-            3 -> 8 == value
-            4 -> 8 != value
-            5 -> header.profiles and value != 0
-            else -> header.profiles and value == 0
+            1 -> PlayerApiLevel < value
+            2 -> PlayerApiLevel > value
+            3 -> PlayerApiLevel == value
+            4 -> PlayerApiLevel != value
+            5 -> PlayerProfile and value != 0
+            else -> PlayerProfile and value == 0
         }
         if (skip) skip(length)
     }
@@ -280,7 +281,14 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 }
                 Op.ParticleCompare -> drawing += DrawOp.Compare(particleRule(), group(depth + 1))
                 Op.ParticleLoop -> drawing += DrawOp.Simulate(particleStep(), group(depth + 1))
-                Op.PathText -> drawing += DrawOp.Along(id(), id(), scalar(), scalar())
+                Op.CircleText -> {
+                    val text = id()
+                    val circle = CircleText(
+                        scalar(), scalar(), scalar(), scalar(), scalar(), byte().takeIf { it <= 2 } ?: 0, byte() == 1,
+                    )
+                    drawing += DrawOp.Along(text, 0, Scalar.Zero, Scalar.Zero, circle)
+                }
+                Op.PathText -> drawing += DrawOp.Along(id(), paintId(), scalar(), scalar())
                 Op.MatrixPath -> drawing += DrawOp.PathMatrix(id(), scalar(), scalar(), int())
                 Op.BitmapText, Op.BitmapPath, Op.AnchorBitmapText, Op.MeasureBitmapText -> drawing += bitmapText(op)
                 Op.Offscreen -> drawing += DrawOp.Target(id(), int(), int())
@@ -368,7 +376,13 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 Op.ZIndex -> modifiers += Attribute.ZIndex(scalar())
                 Op.Clip -> modifiers += Attribute.Clip(null)
                 Op.RoundedClip -> modifiers += Attribute.Clip(scalars(4))
-                Op.Graphics -> modifiers += graphics()
+                Op.Graphics -> {
+                    val layer = graphics()
+                    if (9 in layer.properties || 9 in layer.integers) {
+                        notices += PlayerDiagnostic(DiagnosticKind.Unsupported, "Layer Z translation is unavailable")
+                    }
+                    modifiers += layer
+                }
                 Op.Background, Op.Border -> modifiers += surface(op == Op.Border)
                 Op.Visibility -> modifiers += Attribute.Visibility(id())
                 Op.Semantics -> modifiers += Attribute.Semantics(
@@ -383,19 +397,22 @@ internal class DocumentDecoder(bytes: ByteArray) {
                     val mode = count(packed ushr 24, 2)
                     drawing += DrawOp.Clip(resolve(packed and 0xfffff), mode == 1)
                 }
-                Op.DrawPath -> drawing += DrawOp.Path(id())
-                Op.DrawTweenPath -> drawing += DrawOp.Path(id(), Tween(id(), scalar(), scalar(), scalar()))
-                Op.DrawBitmap -> drawing += DrawOp.Bitmap(id(), null, scalars(4), int())
+                Op.DrawPath -> drawing += DrawOp.Path(paintId())
+                Op.DrawTweenPath -> drawing += DrawOp.Path(paintId(), Tween(paintId(), scalar(), scalar(), scalar()))
+                Op.DrawBitmap -> drawing += DrawOp.Bitmap(paintId(), null, scalars(4), int())
                 Op.DrawBitmapInt -> {
-                    val id = id()
+                    val id = paintId()
                     val src = List(4) { Scalar.literal(int()) }
                     drawing += DrawOp.Bitmap(id, src, List(4) { Scalar.literal(int()) }, int())
                 }
                 Op.DrawBitmapScaled -> {
-                    val id = id()
+                    val source = paintId()
                     val src = scalars(4)
                     val dst = scalars(4)
-                    val mode = count(int(), 7)
+                    val packed = int()
+                    if (packed and 0x107.inv() != 0) fail("Invalid bitmap scale flags")
+                    val mode = packed and 255
+                    val id = if (packed and 256 != 0) source or IndirectId else source
                     val factor = scalar()
                     drawing += DrawOp.Bitmap(id, src, dst, int(), mode, factor)
                 }
@@ -418,9 +435,12 @@ internal class DocumentDecoder(bytes: ByteArray) {
                     val id = id()
                     val start = int()
                     val end = int()
-                    int()
-                    int()
-                    drawing += DrawOp.Text(id, start, end, scalar(), scalar(), boolean())
+                    val contextStart = int()
+                    val contextEnd = int()
+                    drawing += DrawOp.Text(
+                        id, start, end, scalar(), scalar(), boolean(),
+                        contextStart = contextStart, contextEnd = contextEnd,
+                    )
                 }
                 else -> if (!data(op)) fail("Unexpected $op outside an action container")
             }
@@ -599,7 +619,7 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 Op.HostNamed -> {
                     val name = id()
                     val type = int()
-                    if (type !in -1..2) fail("Unsupported named action value type $type")
+                    if (type !in -1..3) fail("Unsupported named action value type $type")
                     result += Action.Named(name, type, id())
                 }
                 Op.SetIntExpression -> result += Action.Evaluate(resolve(long().toInt()), resolve(long().toInt()), true)

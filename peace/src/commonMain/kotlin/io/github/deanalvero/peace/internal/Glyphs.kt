@@ -1,6 +1,8 @@
 package io.github.deanalvero.peace.internal
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -44,7 +46,7 @@ internal fun Wire.bitmapText(op: Op): DrawOp {
     if (op == Op.AnchorBitmapText) {
         return DrawOp.Glyphs(text, font, scalar(), scalar(), scalar(), scalar(), gap, Anchor(scalar(), scalar(), false))
     }
-    val path = if (op == Op.BitmapPath) id() else null
+    val path = if (op == Op.BitmapPath) paintId() else null
     val start = Scalar.literal(int())
     val end = Scalar.literal(int())
     val x = if (path == null) scalar() else Scalar.Zero
@@ -80,6 +82,25 @@ internal class GlyphRun(font: GlyphFont, text: String, spacing: Float) {
     }
 }
 
+internal class CircleText(
+    val x: Scalar, val y: Scalar, val radius: Scalar, val angle: Scalar, val offset: Scalar,
+    val alignment: Int, val inside: Boolean,
+) {
+    fun sweep(width: Float, radius: Float): Float =
+        (width / radius * (180f / PI.toFloat())).coerceIn(0f, 360f) * if (inside) -1f else 1f
+
+    fun curve(values: Variables, width: Float): PathMeasure? {
+        val r = values.number(radius) + values.number(offset)
+        if (r !in 0.001f..1e6f || width <= 0f) return null
+        val center = Offset(values.number(x), values.number(y))
+        if (center.x !in -1e6f..1e6f || center.y !in -1e6f..1e6f) return null
+        val sweep = sweep(width, r)
+        val start = values.number(angle) % 360f - sweep * alignment / 2f
+        val arc = Path().apply { addArc(Rect(center, r), start, sweep) }
+        return PathMeasure().apply { setPath(arc, false) }.takeIf { it.length > 0f }
+    }
+}
+
 internal fun Variables.measurePath(id: Int): PathMeasure? {
     val path = path(id) ?: return null
     return PathMeasure().apply { setPath(path, false) }.takeIf { it.length > 0f }
@@ -105,7 +126,7 @@ internal fun DrawScope.glyphs(op: DrawOp.Glyphs, values: Variables, alpha: Float
         x -= run.width * (values.number(it.x) + 1) / 2
         y += run.height * (values.number(it.y) + 1) / 2
     }
-    val curve = op.path?.let { values.measurePath(it) ?: return }
+    val curve = op.path?.let { values.measurePath(values.paintTarget(it)) ?: return }
     for ((advance, glyph) in run.items) {
         val image = values.value(glyph.image) as? ImageBitmap ?: continue
         val top = y - run.height + glyph.top

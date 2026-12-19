@@ -43,7 +43,7 @@ internal fun Renderer.Resources() {
     }
     for ((id, data) in scene.defaults) {
         when (data) {
-            is ShaderSpec -> if (!host.trustedContent) LaunchedEffect(host, data) {
+            is ShaderSpec -> if (!trustedContent) LaunchedEffect(host, data) {
                 host.report(DiagnosticKind.Unsupported, "Shader disabled for untrusted content", id)
             }
             is ThemeResource -> {

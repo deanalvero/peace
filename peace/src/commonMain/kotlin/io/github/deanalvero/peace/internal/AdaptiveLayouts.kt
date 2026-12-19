@@ -39,6 +39,22 @@ internal fun Wire.marquee(): Attribute.Marquee {
     return Attribute.Marquee(if (iterations == -1) Int.MAX_VALUE else iterations, focused, repeat, initial, spacing, velocity)
 }
 
+internal val Group.animation: Attribute.Animation?
+    get() = modifiers.firstOrNull { it is Attribute.Animation } as? Attribute.Animation
+
+internal fun Node.transitionSpec(inherited: Attribute.Animation?): Attribute.Animation? {
+    val layoutSpec = content.animation ?: inherited
+    if (layoutSpec != null) return layoutSpec.takeUnless { it.id == 0 }
+    var longest: Attribute.Animation? = null
+    fun visit(child: Node) {
+        val spec = child.content.animation
+        if (spec != null && spec.id != 0 && spec.motionMillis > (longest?.motionMillis ?: -1)) longest = spec
+        if (child.layout != Layout.State && child.layout != Layout.FitBox) child.content.children.forEach(::visit)
+    }
+    content.children.forEach(::visit)
+    return longest ?: Attribute.Animation(300, 0, 0, 1)
+}
+
 internal fun Playback.branch(node: Node): Int? {
     val last = node.content.children.lastIndex
     if (last < 0) return null
@@ -48,24 +64,26 @@ internal fun Playback.branch(node: Node): Int? {
 @Composable
 internal fun Renderer.StateLayout(node: Node, modifier: Modifier) {
     val selected = player.branch(node)
-    Box(modifier, contentAlignment = Alignment.Center) {
+    val alignment = BiasAbsoluteAlignment(bias(node.horizontal, 3), bias(node.vertical, 5))
+    Box(modifier, contentAlignment = alignment) {
         if (selected != null) Alternative(node, node.content.children[selected])
     }
 }
 
 @Composable
 private fun Renderer.Alternative(container: Node, selected: Node) {
-    val animation = container.content.modifiers.filterIsInstance<Attribute.Animation>().lastOrNull()
-    if (probe || host.reduceMotion || animation == null || animation.millis == 0) {
+    val animation = remember(container, inheritedAnimation) { container.transitionSpec(inheritedAnimation) }
+    if (probe || host.reduceMotion || animation == null || animation.motionMillis == 0 && animation.millis == 0) {
         key(selected) { Component(selected, Modifier) }
     } else {
-        val spec = tween<Float>(animation.millis, easing = easing(animation.easing))
+        val duration = animation.motionMillis.takeIf { it > 0 } ?: animation.millis
+        val spec = tween<Float>(duration, easing = easing(animation.motionEasing))
         SharedTransitionLayout {
             val scope = this
             AnimatedContent(
                 targetState = selected,
                 transitionSpec = { fadeIn(spec) togetherWith fadeOut(spec) },
-                contentAlignment = Alignment.Center,
+                contentAlignment = BiasAbsoluteAlignment(bias(container.horizontal, 3), bias(container.vertical, 5)),
             ) { child ->
                 copy(transition = ElementTransition(scope, this, animation)).Component(child, Modifier)
             }

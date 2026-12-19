@@ -2,6 +2,7 @@ package io.github.deanalvero.peace.internal
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Canvas
@@ -10,6 +11,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.decodeToImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.IntOffset
@@ -30,9 +32,11 @@ internal fun Wire.imageSource(): ImageSource {
     ) fail("Invalid bitmap dimensions")
     if (reference) return ImageSource(width, height, url = text(10_000), file = encoding == 2)
     val type = packedWidth ushr 16
-    if (encoding !in listOf(0, 3, 4) || type !in 0..4) fail("Unsupported bitmap format")
+    if (encoding !in 0..4 || type !in 0..4 || encoding == 0 && type == 1) {
+        fail("Unsupported bitmap format")
+    }
     val data = buffer(4 * 1024 * 1024)
-    if (type == 2 || type == 3) {
+    if (encoding == 0 && (type == 2 || type == 3)) {
         val stride = if (type == 2) 1 else 4
         if (data.size != width * height * stride) fail("Invalid raw image length")
         return ImageSource(width, height, bytes = data, rawType = type)
@@ -50,7 +54,7 @@ internal fun Wire.imageSource(): ImageSource {
     if (data.size < 33 || word(0) != 0x89504e47.toInt() || word(4) != 0x0d0a1a0a ||
         word(8) != 13 || word(12) != 0x49484452 || word(16) != width || word(20) != height
     ) fail("Invalid PNG header or mismatched bitmap dimensions")
-    return ImageSource(width, height, bytes = data)
+    return ImageSource(width, height, bytes = data, alphaOnly = type == 4)
 }
 
 internal fun ImageSource.pixel(index: Int): Int {
@@ -82,9 +86,9 @@ private fun ImageSource.rawBitmap(width: Int, height: Int): ImageBitmap {
 
 @Composable
 internal fun Renderer.Images() {
-    for ((id, source) in player.scene.defaults) {
-        if (source !is ImageSource) continue
-        key(id) {
+    for ((id, request) in player.imageRequests) {
+        if (request.collectAsState().value) key(id) {
+            val source = player.scene.defaults.getValue(id) as ImageSource
             val size = if (source.componentSized) {
                 val owner = player.scene.bufferOwners[id] ?: 0
                 val component = player.int(owner).takeIf { it != 0 } ?: owner
@@ -101,7 +105,9 @@ internal fun Renderer.Images() {
                         }
                         source.url != null && source.file -> bitmapLoader?.loadFile(source.url)
                         source.url != null -> bitmapLoader?.loadBitmap(source.url)
-                        else -> source.bytes?.let { bitmapLoader?.decodeBitmap(it.copyOf()) }
+                        else -> source.bytes?.let { bytes ->
+                            bitmapLoader?.decodeBitmap(bytes.copyOf()) ?: bytes.decodeToImageBitmap()
+                        }
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -110,6 +116,9 @@ internal fun Renderer.Images() {
                 }
                 when {
                     image == null -> host.report(DiagnosticKind.Resource, "Bitmap unavailable", id)
+                    source.rawType == 0 && source.url == null &&
+                        (image.width != source.width || image.height != source.height) ->
+                        host.report(DiagnosticKind.Resource, "Decoded PNG dimensions do not match", id)
                     !player.reserveImage(id, image.width, image.height) ->
                         host.report(DiagnosticKind.Limit, "Decoded bitmap exceeds the pixel budget", id)
                     else -> player.publish(id, image)
@@ -121,13 +130,14 @@ internal fun Renderer.Images() {
 
 internal fun DrawScope.bitmap(
     op: DrawOp.Bitmap,
+    imageId: Int,
     player: Variables,
     alpha: Float,
     filter: ColorFilter?,
     blend: BlendMode,
     quality: FilterQuality,
 ) {
-    val image = player.value(op.id) as? ImageBitmap ?: return
+    val image = player.value(imageId) as? ImageBitmap ?: return
     fun coord(v: Scalar) = player.number(v).coerceIn(-1e6f, 1e6f)
     val src = op.src?.map { coord(it).toInt() }
     val x = src?.get(0)?.coerceIn(0, image.width) ?: 0

@@ -131,7 +131,7 @@ private fun Variables.resolvePath(id: Int, blend: Tween?, cache: MutableMap<Int,
     val first = if (source is PathBlend) scene.defaults[source.first] else source
     if (first !is PathData) return null
     val tween = blend ?: (source as? PathBlend)?.tween
-    val other = tween?.let { scene.defaults[it.second] as? PathData }
+    val other = tween?.let { scene.defaults[paintTarget(it.second)] as? PathData }
     if (tween != null && other?.segments?.size != first.segments.size) return null
     val amount = tween?.let { number(it.fraction).coerceIn(0f, 1f) } ?: 0f
     val path = Path()

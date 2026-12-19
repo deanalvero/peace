@@ -17,8 +17,8 @@ internal class ShaderSpec(
     val integers: Map<String, IntArray>,
     val images: Map<String, Int>,
 ) {
-    fun brush(values: Variables, host: RemotePlayerHost): Brush? {
-        if (!host.trustedContent) return null
+    fun brush(values: Variables, host: RemotePlayerHost, trusted: Boolean): Brush? {
+        if (!trusted) return null
         val code = values.text(source) ?: return null
         return host.shader(
             RemoteShader(
@@ -63,7 +63,7 @@ internal class PaintSupport(private val renderer: Renderer) {
         val words = change.words
         var result = brush
         when (change.kind) {
-            9 -> result = (player.value(value) as? ShaderSpec)?.brush(player, renderer.host)
+            9 -> result = (player.value(value) as? ShaderSpec)?.brush(player, renderer.host, renderer.trustedContent)
             11 -> result = change.gradient?.brush(player)
             22 -> matrix = (player.value(Scalar(value).variable ?: value) as? FloatArray)
                 ?.takeIf { it.size == 16 && it.all(Float::isFinite) }?.let { Matrix(it.copyOf()) }

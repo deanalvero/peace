@@ -1,5 +1,7 @@
 package io.github.deanalvero.peace.internal
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.MarqueeAnimationMode
 import androidx.compose.foundation.MarqueeSpacing
@@ -23,15 +25,21 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -51,13 +59,14 @@ import androidx.compose.ui.zIndex
 internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean): Modifier {
     val modifiers = group.modifiers
     val enabled = !probe && visible && modifiers.none { it is Attribute.Semantics && !it.enabled }
-    val clicks = modifiers.filterIsInstance<Attribute.Click>()
+    val clicks = modifiers.filterIsInstance<Attribute.Click>().filter { player.acceptsClick(it.trigger) }
     val ripple = if (enabled && Attribute.Ripple in modifiers) remember { MutableInteractionSource() } else null
     fun dispatch(trigger: Int) {
         clicks.forEach { if (it.trigger == trigger) player.dispatch(it.actions, callbacks.value) }
     }
     val activate = { dispatch(0) }
     var result = if (visible) base else base.clearAndSetSemantics {}.graphicsLayer { alpha = 0f }
+    if (enabled) result = result.then(eventHandlers(group))
     for (item in modifiers) {
         result = when (item) {
             is Attribute.ContentDrawing -> result.then(drawContentModifier(item.group))
@@ -88,7 +97,7 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
                     density: androidx.compose.ui.unit.Density,
                 ): Outline = Outline.Generic(player.path(item.id) ?: androidx.compose.ui.graphics.Path())
             })
-            is Attribute.Graphics -> result.then(layer(item.properties))
+            is Attribute.Graphics -> result.then(layer(item))
             is Attribute.Clip -> {
                 val corners = item.radii?.map { dimension(it).coerceAtLeast(0.dp) }
                 val shape = if (corners == null) RectangleShape else {
@@ -107,7 +116,7 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
                 else result.border(dimension(item.stroke).coerceAtLeast(0.dp), color, shape)
             }
             is Attribute.Scroll -> result.then(scrolling(item))
-            is Attribute.Click -> if (item === clicks.first()) {
+            is Attribute.Click -> if (item === clicks.firstOrNull()) {
                 val semantics = modifiers.filterIsInstance<Attribute.Semantics>().lastOrNull()
                 result.combinedClickable(
                     interactionSource = ripple,
@@ -149,6 +158,7 @@ private fun roleOf(value: Int?): Role? = when (value) {
     4 -> Role.Tab
     5 -> Role.Image
     6 -> Role.DropdownList
+    7, 8 -> Role.Button
     else -> null
 }
 
@@ -192,17 +202,73 @@ private fun Renderer.bounds(item: Attribute.Bounds): Modifier {
     }
 }
 
-private fun Renderer.layer(fields: Map<Int, Scalar>): Modifier = Modifier.graphicsLayer {
-    fun field(key: Int, default: Float = 0f): Float = fields[key]?.let { player.number(it, default) } ?: default
-    scaleX = field(0, 1f)
-    scaleY = field(1, 1f)
-    rotationX = field(2)
-    rotationY = field(3)
-    rotationZ = field(4)
-    transformOrigin = TransformOrigin(field(5, 0.5f), field(6, 0.5f))
-    translationX = field(7)
-    translationY = field(8)
-    shadowElevation = field(10).coerceAtLeast(0f)
-    alpha = field(11, 1f).coerceIn(0f, 1f)
-    if (12 in fields) cameraDistance = field(12, 8f).coerceAtLeast(0.01f)
+internal fun Scene.animateLayerValue(id: Int): Boolean {
+    val visited = mutableSetOf<Int>()
+    fun continuous(key: Int): Boolean {
+        if (key <= 35 || visited.size >= 512 || measurements.any { it.id == key }) return true
+        if (!visited.add(key)) return false
+        return when (val source = defaults[key]) {
+            is FloatFormula -> source.motion != null || source.code.hasContinuousInput(::continuous)
+            is Scalar -> source.variable?.let(::continuous) ?: false
+            is Int, is Float -> false
+            else -> true
+        }
+    }
+    return !continuous(id)
+}
+
+@Composable
+private fun Renderer.layer(layer: Attribute.Graphics): Modifier {
+    val fields = layer.properties
+    val integers = layer.integers
+    val animated = mutableMapOf<Int, State<Float>>()
+    if (!probe && !host.reduceMotion && !player.manual) {
+        for ((index, scalar) in fields) {
+            val id = scalar.variable ?: continue
+            if (id <= 35 || index > 12 || index == 9) continue
+            val animate = remember(player, id) { player.scene.animateLayerValue(id) }
+            if (animate) key(index, id) {
+                animated[index] = animateFloatAsState(player.number(scalar), tween(300, easing = easing(1)))
+            }
+        }
+    }
+    return Modifier.graphicsLayer {
+        fun field(key: Int, default: Float = 0f): Float = animated[key]?.value
+            ?: fields[key]?.let { player.number(it, default) } ?: integers[key]?.toFloat() ?: default
+        fun code(key: Int): Int = integers[key] ?: field(key).toInt()
+        scaleX = field(0, 1f)
+        scaleY = field(1, 1f)
+        rotationX = field(2)
+        rotationY = field(3)
+        rotationZ = field(4)
+        transformOrigin = TransformOrigin(field(5), field(6))
+        translationX = field(7)
+        translationY = field(8)
+        shadowElevation = field(10).coerceAtLeast(0f)
+        alpha = field(11, 1f).coerceIn(0f, 1f)
+        cameraDistance = field(12, 8f).coerceAtLeast(0.01f)
+        compositingStrategy = when (code(13)) {
+            1 -> CompositingStrategy.Offscreen
+            2 -> CompositingStrategy.ModulateAlpha
+            else -> CompositingStrategy.Auto
+        }
+        if (code(14) != 0) spotShadowColor = Color(player.int(code(14), Color.Black.toArgb()))
+        if (code(15) != 0) ambientShadowColor = Color(player.int(code(15), Color.Black.toArgb()))
+        val rx = field(17).coerceIn(0f, 512f)
+        val ry = field(18).coerceIn(0f, 512f)
+        if (rx > 0f || ry > 0f) {
+            val tile = when (code(19)) {
+                1 -> TileMode.Repeated
+                2 -> TileMode.Mirror
+                3 -> TileMode.Decal
+                else -> TileMode.Clamp
+            }
+            renderEffect = BlurEffect(rx, ry, tile).takeIf { it.isSupported() }
+        }
+        shape = when (code(20)) {
+            1 -> RoundedCornerShape(field(21).coerceIn(0f, 8192f))
+            2 -> CircleShape
+            else -> RectangleShape
+        }
+    }
 }

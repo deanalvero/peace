@@ -37,7 +37,12 @@ internal fun Playback.source(id: Int): DocumentSource? {
     return value(target) as? EmbeddedDocument
 }
 
-internal class DocumentPool(private val resolver: RcResolver?) {
+internal fun DocumentSource.inheritsTrust(parentTrusted: Boolean): Boolean =
+    parentTrusted && this is EmbeddedDocument
+
+internal class DocumentPool(private val resolver: RcResolver?, private val allowTextOnCircle: Boolean) {
+    constructor(resolver: RcResolver?) : this(resolver, false)
+
     private class Entry {
         val lock = Mutex()
         var document: CoreDocument? = null
@@ -70,7 +75,7 @@ internal class DocumentPool(private val resolver: RcResolver?) {
                     is ExternalDocument -> resolver?.resolve(source.url)
                 } ?: return@withLock null
                 if (bytes.size > 8 * 1024 * 1024 - bytesUsed) return@withLock null
-                CoreDocument.decode(bytes).also {
+                CoreDocument.decode(bytes, allowTextOnCircle).also {
                     bytesUsed += bytes.size
                     entry.document = it
                 }
@@ -212,8 +217,12 @@ internal fun Renderer.Nested(node: Node, modifier: Modifier) {
             val child = copy(
                 player = mounted.state,
                 callbacks = rememberUpdatedState(handlers),
+                placement = remember(mounted) { DocumentPlacement() },
+                trustedContent = source.inheritsTrust(trustedContent),
                 ancestors = ancestors + source,
                 input = null,
+                transition = null,
+                inheritedAnimation = null,
             )
             child.Document(modifier.childSize(mounted.state.scene.header, density.density))
         }

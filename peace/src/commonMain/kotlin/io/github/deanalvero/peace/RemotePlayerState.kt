@@ -16,15 +16,47 @@ import kotlin.time.Instant
 @Stable
 public class RemotePlayerState(
     public val document: CoreDocument,
+    public val defaultPrefix: String?,
     public val clock: Clock = Clock.System,
     public val utcOffsetSeconds: (Instant) -> Int = { localOffsetSeconds(it.toEpochMilliseconds()) },
 ) {
+    public constructor(
+        document: CoreDocument,
+        clock: Clock = Clock.System,
+        utcOffsetSeconds: (Instant) -> Int = { localOffsetSeconds(it.toEpochMilliseconds()) },
+    ) : this(document, "USER", clock, utcOffsetSeconds)
+
     internal val player = Playback(document, clock = clock, offset = utcOffsetSeconds)
+    public val startClockMillis: Long get() = player.startClockMillis
 
     public val updater: StateUpdater get() = player
 
-    private fun <T> binding(name: String, type: Int, prefix: String?, read: (Int) -> T, encode: (T) -> Any? = { it }): MutableState<T> {
-        val key = if (prefix.isNullOrEmpty()) name else "$prefix:$name"
+    private val floats = mutableMapOf<String, MutableState<Float>>()
+    private val ints = mutableMapOf<String, MutableState<Int>>()
+    private val booleans = mutableMapOf<String, MutableState<Boolean>>()
+    private val colors = mutableMapOf<String, MutableState<Int>>()
+    private val strings = mutableMapOf<String, MutableState<String>>()
+    private val longs = mutableMapOf<String, MutableState<Long>>()
+    private val bitmaps = mutableMapOf<String, MutableState<ImageBitmap?>>()
+    private val arrays = mutableMapOf<String, MutableState<FloatArray>>()
+
+    private fun resolveName(name: String, prefix: String?): String {
+        if (':' in name || prefix.isNullOrEmpty()) return name
+        val qualified = "$prefix:$name"
+        val names = document.scene.names
+        return if (qualified in names || name !in names) qualified else name
+    }
+
+    private fun <T> binding(
+        cache: MutableMap<String, MutableState<T>>,
+        name: String,
+        type: Int,
+        prefix: String?,
+        read: (Int) -> T,
+        encode: (T) -> Any? = { it },
+    ): MutableState<T> {
+        val key = resolveName(name, prefix)
+        cache[key]?.let { return it }
         val ids = document.scene.names[key].orEmpty().filter { it.type == type }
         require(ids.isNotEmpty()) { "Undeclared variable or incompatible type for $key" }
         return object : MutableState<T> {
@@ -36,35 +68,35 @@ public class RemotePlayerState(
                 }
             override fun component1(): T = value
             override fun component2(): (T) -> Unit = { value = it }
-        }
+        }.also { cache[key] = it }
     }
 
-    public fun floatState(name: String, prefix: String? = "USER"): MutableState<Float> =
-        binding(name, 1, prefix, { player.number(Scalar.reference(it)) }) { value ->
+    public fun floatState(name: String, prefix: String? = defaultPrefix): MutableState<Float> =
+        binding(floats, name, 1, prefix, { player.number(Scalar.reference(it)) }) { value ->
             require(value.isFinite())
             value
         }
 
-    public fun intState(name: String, prefix: String? = "USER"): MutableState<Int> =
-        binding(name, 4, prefix, { player.int(it) })
+    public fun intState(name: String, prefix: String? = defaultPrefix): MutableState<Int> =
+        binding(ints, name, 4, prefix, { player.int(it) })
 
-    public fun booleanState(name: String, prefix: String? = "USER"): MutableState<Boolean> =
-        binding(name, 4, prefix, { player.int(it) != 0 }) { if (it) 1 else 0 }
+    public fun booleanState(name: String, prefix: String? = defaultPrefix): MutableState<Boolean> =
+        binding(booleans, name, 4, prefix, { player.int(it) != 0 }) { if (it) 1 else 0 }
 
-    public fun colorState(name: String, prefix: String? = "USER"): MutableState<Int> =
-        binding(name, 2, prefix, { player.int(it) })
+    public fun colorState(name: String, prefix: String? = defaultPrefix): MutableState<Int> =
+        binding(colors, name, 2, prefix, { player.int(it) })
 
-    public fun stringState(name: String, prefix: String? = "USER"): MutableState<String> =
-        binding(name, 0, prefix, { player.text(it).orEmpty() })
+    public fun stringState(name: String, prefix: String? = defaultPrefix): MutableState<String> =
+        binding(strings, name, 0, prefix, { player.text(it).orEmpty() })
 
     public fun longState(name: String, prefix: String? = null): MutableState<Long> =
-        binding(name, 5, prefix, { (player.value(it) as? Number)?.toLong() ?: 0L })
+        binding(longs, name, 5, prefix, { (player.value(it) as? Number)?.toLong() ?: 0L })
 
-    public fun bitmapState(name: String, prefix: String? = "USER"): MutableState<ImageBitmap?> =
-        binding(name, 3, prefix, { player.value(it) as? ImageBitmap })
+    public fun bitmapState(name: String, prefix: String? = defaultPrefix): MutableState<ImageBitmap?> =
+        binding(bitmaps, name, 3, prefix, { player.value(it) as? ImageBitmap })
 
-    public fun floatArrayState(name: String, prefix: String? = "USER"): MutableState<FloatArray> =
-        binding(name, 6, prefix, { id ->
+    public fun floatArrayState(name: String, prefix: String? = defaultPrefix): MutableState<FloatArray> =
+        binding(arrays, name, 6, prefix, { id ->
             val items = (player.value(id) as? FloatList)?.items.orEmpty()
             FloatArray(items.size) { player.number(items[it]) }
         }) { array ->
@@ -72,16 +104,16 @@ public class RemotePlayerState(
             FloatList(array.map { Scalar(it.toBits()) })
         }
 
-    public fun clearOverride(name: String, prefix: String? = "USER") {
-        val key = if (prefix.isNullOrEmpty()) name else "$prefix:$name"
+    public fun clearOverride(name: String, prefix: String? = defaultPrefix) {
+        val key = resolveName(name, prefix)
         document.scene.names[key].orEmpty().forEach { player.write(it.id, null) }
     }
 
-    public fun clearOverrides(prefix: String = "USER") {
-        require(prefix.isNotEmpty())
+    public fun clearOverrides(prefix: String? = defaultPrefix) {
         edit {
             for ((key, ids) in document.scene.names) {
-                if (key.startsWith("$prefix:")) ids.forEach { player.write(it.id, null) }
+                val matches = if (prefix.isNullOrEmpty()) ':' !in key else key.startsWith("$prefix:")
+                if (matches) ids.forEach { player.write(it.id, null) }
             }
         }
     }
@@ -104,6 +136,17 @@ public class RemotePlayerState(
         edit { player.setTime(PlaybackTime(time, elapsedSeconds)) }
     }
 
+    public fun updateTime(frameMillis: Float, updateContinuous: Boolean = true): Boolean {
+        require(frameMillis.isFinite() && frameMillis >= 0f)
+        val elapsed = frameMillis.toLong()
+        require(startClockMillis <= Long.MAX_VALUE - elapsed)
+        val now = Instant.fromEpochMilliseconds(startClockMillis + elapsed)
+        val previous = player.manualTime?.instant?.epochSeconds ?: startClockMillis.floorDiv(1000L)
+        if (!updateContinuous && now.epochSeconds == previous) return false
+        updateTime(now, frameMillis / 1000f)
+        return true
+    }
+
     public fun resumeClock() {
         edit { player.setTime(null) }
     }
@@ -116,5 +159,9 @@ public class RemotePlayerState(
 @Composable
 public fun rememberRemotePlayerState(document: CoreDocument): RemotePlayerState =
     remember(document) { RemotePlayerState(document) }
+
+@Composable
+public fun rememberRemotePlayerState(document: CoreDocument, defaultPrefix: String?): RemotePlayerState =
+    remember(document, defaultPrefix) { RemotePlayerState(document, defaultPrefix) }
 
 internal expect fun localOffsetSeconds(epochMillis: Long): Int

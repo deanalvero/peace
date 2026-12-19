@@ -17,8 +17,18 @@ public class CustomComponentScope internal constructor(
     private val player: Playback,
     private val node: Node,
     private val callbacks: State<Callbacks>,
+    private val childContent: @Composable (Int, Modifier) -> Unit = { _, _ -> },
 ) {
     public val componentId: Int get() = node.id
+    public val childCount: Int get() = node.content.children.size
+
+    @Composable
+    public fun Child(index: Int, modifier: Modifier = Modifier) {
+        if (index in 0 until childCount) childContent(index, modifier)
+    }
+
+    public fun hasProperty(key: Int, type: Int): Boolean = property(key, type) != null
+
     public val config: String get() = player.text(node.dataId).orEmpty()
     public val properties: List<CustomProperty> = node.properties.map { CustomProperty(it.key, it.type, it.bits) }
 
@@ -59,6 +69,7 @@ public class CustomComponentScope internal constructor(
     public fun doubleClick() = dispatch(2)
 
     private fun dispatch(trigger: Int) {
+        if (!player.acceptsClick(trigger)) return
         for (item in node.content.modifiers) {
             if (item is Attribute.Semantics && !item.enabled) return
         }

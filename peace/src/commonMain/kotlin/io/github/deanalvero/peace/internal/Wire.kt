@@ -2,9 +2,13 @@ package io.github.deanalvero.peace.internal
 
 import io.github.deanalvero.peace.DocumentException
 
+internal const val PlayerApiLevel = 8
+internal const val PlayerProfile = 0x200
+internal const val IndirectId = 1 shl 30
+
 internal enum class Op(val code: Int) {
     Header(0), Width(16), Paint(40), Rect(42), DrawText(43), Circle(46), Line(47),
-    RoundRect(51), Sector(52), RoundedClip(54), Background(55), Oval(56), Padding(58),
+    RoundRect(51), Sector(52), RoundedClip(54), Background(55), Oval(56), CircleText(57), Padding(58),
     Click(59), Theme(63), ClickArea(64), RootBehavior(65), Height(67), FloatData(80),
     Custom(93), Bitmap(101), TextData(102), Description(103), Border(107), Clip(108),
     Nested(121), AnchoredText(133), Named(137), Color(138), IntData(140), BooleanData(143), LongData(148),
@@ -88,6 +92,12 @@ internal class Wire(private var bytes: ByteArray) {
     fun resolve(value: Int): Int = remap[value] ?: value
 
     fun id(): Int = resolve(int())
+
+    fun paintId(): Int {
+        val raw = int()
+        val target = resolve(raw and 0xffff)
+        return target or (raw and IndirectId)
+    }
 
     fun declare() = declaration(int())
 

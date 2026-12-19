@@ -7,6 +7,19 @@ import kotlinx.coroutines.delay
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
+internal class FrameSchedule(rate: Int?) {
+    private val period = rate?.let { 1_000_000_000L / it.coerceIn(1, 120) } ?: 0L
+    private var next: Long? = null
+
+    fun accept(now: Long): Boolean {
+        if (period == 0L) return true
+        val target = next ?: now
+        if (now < target) return false
+        next = now + period - (now - target) % period
+        return true
+    }
+}
+
 @Composable
 internal fun Playback.ClockVariables() {
     val ids = scene.systemIds
@@ -14,6 +27,8 @@ internal fun Playback.ClockVariables() {
     val clock = ids.any { it in 1..4 || it in 9..12 || it in 32..35 && it != 33 }
     if (manual || !frames && !clock) return
     LaunchedEffect(this) {
+        val schedule = FrameSchedule(document.desiredFramesPerSecond)
+        val secondPrecision = 2 in ids || 32 in ids
         var start: Long? = null
         var last: Long? = null
         var lastSecond: Long? = null
@@ -23,8 +38,7 @@ internal fun Playback.ClockVariables() {
                 val now = withFrameNanos { it }
                 if (manual) return@LaunchedEffect
                 if (start == null) start = now
-                val rate = document.desiredFramesPerSecond
-                if (rate != null && last != null && now - last < 1_000_000_000L / rate.coerceIn(1, 240)) continue
+                if (!schedule.accept(now)) continue
                 if (30 in ids) publish(30, (now - start) / 1e9f)
                 if (31 in ids) publish(31, (now - (last ?: now)) / 1e9f)
                 last = now
@@ -40,7 +54,10 @@ internal fun Playback.ClockVariables() {
                 } else if (1 in ids) {
                     publish(1, secondsInHour + now.nanosecondsOfSecond / 1e9f)
                 }
-                if (!frames) delay(1000L - now.nanosecondsOfSecond / 1_000_000)
+                if (!frames) {
+                    val seconds = if (secondPrecision) 1 else 60 - secondsInHour % 60
+                    delay(seconds * 1000L - now.nanosecondsOfSecond / 1_000_000)
+                }
             }
         }
     }
@@ -48,7 +65,9 @@ internal fun Playback.ClockVariables() {
 
 internal fun Playback.updateTime(now: Instant, zone: Int = offset(now)) {
     if (NOW in scene.systemIds) publish(NOW, now.toEpochMilliseconds())
-    val local = now + zone.coerceIn(-64800, 64800).seconds
+    val offsetSeconds = zone.coerceIn(-64800, 64800)
+    if (10 in scene.systemIds) publish(10, offsetSeconds.toFloat())
+    val local = now + offsetSeconds.seconds
     val seconds = local.epochSeconds
     val ids = scene.systemIds
     if (1 in ids) publish(1, seconds.mod(3600) + local.nanosecondsOfSecond / 1e9f)

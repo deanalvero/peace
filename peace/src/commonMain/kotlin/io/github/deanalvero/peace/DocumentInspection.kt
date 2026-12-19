@@ -85,9 +85,15 @@ public data class CompatibilityReport(
 public fun CoreDocument.Companion.preflight(
     bytes: ByteArray,
     available: Set<PlayerCapability> = setOf(PlayerCapability.Meshes, PlayerCapability.Graphics3D),
+): CompatibilityReport = preflight(bytes, false, available)
+
+public fun CoreDocument.Companion.preflight(
+    bytes: ByteArray,
+    allowTextOnCircle: Boolean,
+    available: Set<PlayerCapability> = setOf(PlayerCapability.Meshes, PlayerCapability.Graphics3D),
 ): CompatibilityReport = try {
-    val info = decode(bytes).inspect()
-    val missing = info.capabilities - available
+    val info = decode(bytes, allowTextOnCircle).inspect()
+    val missing = info.capabilities - available - PlayerCapability.EmbeddedImages
     CompatibilityReport(info, missing, info.diagnostics + missing.map {
         PlayerDiagnostic(DiagnosticKind.Resource, "Host capability unavailable: $it")
     })

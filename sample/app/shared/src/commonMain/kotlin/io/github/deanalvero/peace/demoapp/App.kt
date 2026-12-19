@@ -5,12 +5,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,22 +18,32 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
+import androidx.compose.material3.adaptive.layout.AnimatedPane
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffold
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldDefaults
+import androidx.compose.material3.adaptive.layout.ListDetailPaneScaffoldRole
+import androidx.compose.material3.adaptive.layout.ThreePaneScaffoldDestinationItem
+import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
+import androidx.compose.material3.adaptive.layout.calculateThreePaneScaffoldValue
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -49,47 +57,79 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 
 internal val pine = Color(ink)
 internal val secondary = Color(0xff536865)
 internal val rule = Color(0xffdee5df)
 private val canvas = Color(0xfff6f8f5)
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 @Preview
 fun App() {
     MaterialTheme(colorScheme = lightColorScheme(primary = pine, onSurface = pine, surface = canvas)) {
-        var selection by rememberSaveable { mutableIntStateOf(-1) }
+        val gallery = viewModel { GalleryModel() }
+        val pick = rememberRcPicker(gallery::open)
         val list = rememberLazyListState()
+        LaunchedEffect(gallery.imported) {
+            if (gallery.imported != null) list.requestScrollToItem(0)
+        }
+        val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+        val dual = directive.maxHorizontalPartitions > 1
+        val destination = if (gallery.showingDetail) ListDetailPaneScaffoldRole.Detail else ListDetailPaneScaffoldRole.List
+        val value = calculateThreePaneScaffoldValue(
+            maxHorizontalPartitions = directive.maxHorizontalPartitions,
+            adaptStrategies = ListDetailPaneScaffoldDefaults.adaptStrategies(),
+            currentDestination = ThreePaneScaffoldDestinationItem<Nothing>(destination),
+        )
+        if (LocalNavigationEventDispatcherOwner.current != null) {
+            NavigationBackHandler(
+                state = rememberNavigationEventState(NavigationEventInfo.None),
+                isBackEnabled = !dual && gallery.showingDetail,
+                onBackCompleted = gallery::showList,
+            )
+        }
         Surface(Modifier.fillMaxSize()) {
-            BoxWithConstraints(Modifier.safeContentPadding()) {
-                val wide = maxWidth >= 740.dp
-                Row(Modifier.fillMaxSize()) {
-                    if (wide || selection == -1) {
-                        val index = if (wide) selection.coerceAtLeast(0) else -1
-                        Catalogue(if (wide) Modifier.width(290.dp) else Modifier.weight(1f), list, index) {
-                            selection = it
-                        }
+            ListDetailPaneScaffold(
+                directive = directive,
+                value = value,
+                modifier = Modifier.safeContentPadding(),
+                listPane = {
+                    AnimatedPane(Modifier.preferredWidth(308.dp)) {
+                        Catalogue(list, gallery, dual, pick)
                     }
-                    if (wide) VerticalDivider(color = rule)
-                    if (wide || selection >= 0) {
-                        val sample = Sample.entries[selection.coerceAtLeast(0)]
-                        key(sample) {
-                            Detail(sample, wide) { selection = -1 }
-                        }
+                },
+                detailPane = {
+                    AnimatedPane {
+                        val item = gallery.selected
+                        key(item) { Detail(item, dual, gallery::showList) }
                     }
-                }
-            }
+                },
+            )
+        }
+        gallery.error?.let { message ->
+            AlertDialog(
+                onDismissRequest = gallery::dismissError,
+                title = { Text("Couldn’t import document") },
+                text = { Text(message) },
+                confirmButton = { TextButton(onClick = gallery::dismissError) { Text("Close") } },
+            )
         }
     }
 }
 
 @Composable
-private fun Catalogue(modifier: Modifier, list: LazyListState, selected: Int, choose: (Int) -> Unit) {
-    Column(modifier.fillMaxHeight().background(Color.White)) {
+private fun Catalogue(list: LazyListState, gallery: GalleryModel, dual: Boolean, pick: () -> Unit) {
+    Column(Modifier.fillMaxSize().background(Color.White)) {
         Row(Modifier.fillMaxWidth().padding(22.dp, 22.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Peace", fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
@@ -97,23 +137,50 @@ private fun Catalogue(modifier: Modifier, list: LazyListState, selected: Int, ch
             }
             Text("0.1.0", Modifier.background(canvas, RoundedCornerShape(8.dp)).padding(8.dp, 5.dp), fontSize = 12.sp)
         }
+        Button(
+            onClick = pick,
+            enabled = !gallery.importing,
+            modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 16.dp),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Text(if (gallery.importing) "Opening…" else "Import .rc")
+        }
         HorizontalDivider(color = rule)
-        Text(
-            "EXAMPLES   /   ${Sample.entries.size}",
-            Modifier.padding(start = 22.dp, top = 20.dp, bottom = 8.dp),
-            fontSize = 11.sp, fontWeight = FontWeight.Bold, color = secondary, letterSpacing = 1.5.sp,
-        )
         LazyColumn(
             state = list,
             contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 20.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            itemsIndexed(Sample.entries, key = { _, item -> item.name }) { index, item ->
-                val active = selected == index
+            gallery.imported?.let { document ->
+                item(key = "import") {
+                    val active = dual && gallery.selected === document
+                    Column(
+                        Modifier.fillMaxWidth().padding(top = 8.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (active) pine else canvas)
+                            .clickable(role = Role.Button) { gallery.show(document) }.padding(14.dp),
+                    ) {
+                        Text(
+                            document.title, color = if (active) Color.White else pine, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(document.feature, color = if (active) Color(mint) else secondary, fontSize = 13.sp)
+                    }
+                }
+            }
+            item(key = "examples") {
+                Text(
+                    "EXAMPLES   /   ${Sample.entries.size}",
+                    Modifier.padding(start = 10.dp, top = 16.dp, bottom = 4.dp),
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = secondary, letterSpacing = 1.5.sp,
+                )
+            }
+            items(Sample.entries, key = { it.name }) { item ->
+                val active = dual && gallery.selected == item
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                         .background(if (active) pine else Color.Transparent)
-                        .clickable(role = Role.Button) { choose(index) }.padding(12.dp),
+                        .clickable(role = Role.Button) { gallery.show(item) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -182,21 +249,24 @@ private fun Emblem(item: Sample) {
 }
 
 @Composable
-private fun Detail(sample: Sample, wide: Boolean, back: () -> Unit) {
+private fun Detail(item: GalleryItem, wide: Boolean, back: () -> Unit) {
     var creator by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = if (wide) 32.dp else 16.dp)) {
             if (wide) Spacer(Modifier.height(26.dp))
             else TextButton(onClick = back) { Text("‹   Examples") }
-            Text(sample.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text(sample.feature, color = secondary)
+            Text(
+                item.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            Text(item.feature, color = secondary)
             Row(Modifier.selectableGroup().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                 Tab("Preview", !creator) { creator = false }
-                Tab("Creator", creator) { creator = true }
+                if (item is Sample) Tab("Creator", creator) { creator = true }
             }
         }
         HorizontalDivider(color = rule)
-        if (creator) CreatorPanel(sample) else PreviewPanel(sample)
+        if (item is Sample && creator) CreatorPanel(item) else PreviewPanel(item)
     }
 }
 

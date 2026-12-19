@@ -34,7 +34,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -42,6 +44,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.deanalvero.peace.BitmapLoader
@@ -53,6 +56,7 @@ import io.github.deanalvero.peace.RemotePlayerHost
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import peace.sample.app.shared.generated.resources.Res
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.roundToInt
 
 private object SampleImages : BitmapLoader {
     override suspend fun loadBitmap(url: String): ImageBitmap? = null
@@ -79,19 +83,25 @@ private fun <T> Loaded(id: Any, read: suspend () -> T, content: @Composable (T) 
 }
 
 @Composable
-internal fun PreviewPanel(sample: Sample) {
+internal fun PreviewPanel(item: GalleryItem) {
     var debug by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp, 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Loaded(sample, { CoreDocument.decode(sample.generate()) }) { document ->
+        Loaded(item, {
+            when (item) {
+                is Sample -> CoreDocument.decode(item.generate())
+                is ImportedDocument -> item.document
+            }
+        }) { document ->
+            val panelWidth = if (item is Sample) 344 else document.width.coerceIn(344, 720)
             Column(
-                Modifier.widthIn(max = 344.dp).fillMaxWidth(),
+                Modifier.widthIn(max = panelWidth.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                key(revision) { PreviewCard(document, sample, debug) }
+                key(revision) { PreviewCard(document, item, debug) }
                 HorizontalDivider(color = rule)
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Show bounds", Modifier.weight(1f), fontWeight = FontWeight.Medium)
@@ -103,26 +113,48 @@ internal fun PreviewPanel(sample: Sample) {
     }
 }
 
+private fun Modifier.fitDocument(document: CoreDocument): Modifier = layout { measurable, constraints ->
+    val width = document.width.takeIf { it > 0 } ?: 344
+    val height = document.height.takeIf { it > 0 } ?: 248
+    val w = width.dp.roundToPx().coerceIn(1, 8191)
+    val h = height.dp.roundToPx().coerceIn(1, 8191)
+    val scale = minOf(1f, constraints.maxWidth.toFloat() / w, 720.dp.toPx() / h)
+    val child = measurable.measure(Constraints.fixed(w, h))
+    layout((w * scale).roundToInt(), (h * scale).roundToInt()) {
+        child.placeWithLayer(0, 0) {
+            transformOrigin = TransformOrigin(0f, 0f)
+            scaleX = scale
+            scaleY = scale
+        }
+    }
+}
+
 @Composable
-private fun PreviewCard(document: CoreDocument, sample: Sample, debug: Boolean) {
+private fun PreviewCard(document: CoreDocument, item: GalleryItem, debug: Boolean) {
+    val imported = item is ImportedDocument
     var checkedIn by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     val haptics = LocalHapticFeedback.current
-    val host = remember(haptics) {
+    val host = remember(haptics, imported) {
         object : RemotePlayerHost {
-            override fun haptic(type: Int) = haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            override fun haptic(type: Int) {
+                if (!imported) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+
             override fun diagnostic(event: PlayerDiagnostic) {
                 status = event.message
             }
         }
     }
-    Box(Modifier.fillMaxWidth().height(248.dp).clip(RoundedCornerShape(20.dp)), contentAlignment = Alignment.Center) {
+    val card = if (imported) Modifier.fitDocument(document).background(Color.White)
+    else Modifier.fillMaxWidth().height(248.dp).clip(RoundedCornerShape(20.dp))
+    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         CompositionLocalProvider(LocalRemotePlayerHost provides host) {
             RemoteDocumentPlayer(
                 document = document,
                 documentWidth = document.width,
                 documentHeight = document.height,
-                modifier = Modifier.fillMaxSize(),
+                modifier = card.fillMaxSize(),
                 debugMode = if (debug) 1 else 0,
                 bitmapLoader = SampleImages,
                 customSupport = fareComponents,
@@ -132,13 +164,16 @@ private fun PreviewCard(document: CoreDocument, sample: Sample, debug: Boolean) 
                     if (name == "checkIn") {
                         checkedIn = !checkedIn
                         state.setUserLocalString("label", if (checkedIn) "Checked in" else null)
+                    } else {
+                        status = "Action $name"
                     }
                 },
             )
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(status ?: sample.hint, style = MaterialTheme.typography.bodyLarge)
+        val hint = if (item is Sample) item.hint else "Playing a local file. External resources are disabled."
+        Text(status ?: hint, style = MaterialTheme.typography.bodyLarge)
         Text(
             "API " + document.apiLevel + "   /   " + document.width + " × " + document.height,
             color = secondary, fontFamily = FontFamily.Monospace, fontSize = 13.sp,

@@ -3,12 +3,12 @@ package io.github.deanalvero.peace.demoapp
 import androidx.compose.ui.graphics.Color
 
 internal enum class Sample(
-    val title: String,
-    val feature: String,
+    override val title: String,
+    override val feature: String,
     val hint: String,
     val accent: Color,
     val generate: suspend () -> ByteArray,
-) {
+) : GalleryItem {
     Pass("Rail pass", "Actions and state", "Tap Check in to update the ticket through a named action.", Color(0xfff8d7a3), ::railPass),
     Light("Day and night", "Images and gestures", "Drag the divider to reveal one of two embedded images.", Color(0xffc1d7fc), ::light),
     Orbit("Orbit", "Matrix animation", "A rotation and translation move the planet around the sun every eight seconds.", Color(0xffcbc8f2), ::orbit),

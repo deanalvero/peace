@@ -53,6 +53,7 @@ import io.github.deanalvero.peace.LocalRemotePlayerHost
 import io.github.deanalvero.peace.PlayerDiagnostic
 import io.github.deanalvero.peace.RemoteDocumentPlayer
 import io.github.deanalvero.peace.RemotePlayerHost
+import io.github.deanalvero.peace.inspect
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import peace.sample.app.shared.generated.resources.Res
 import kotlin.coroutines.cancellation.CancellationException
@@ -108,6 +109,33 @@ internal fun PreviewPanel(item: GalleryItem) {
                     Switch(debug, { debug = it }, Modifier.semantics { contentDescription = "Show bounds" })
                     TextButton(onClick = { revision++ }, modifier = Modifier.padding(start = 12.dp)) { Text("Reset") }
                 }
+                if (item is ImportedDocument) DocumentDetails(document)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DocumentDetails(document: CoreDocument) {
+    var expanded by remember(document) { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(if (expanded) "Hide document details" else "Inspect document")
+    }
+    if (!expanded) return
+    val info = remember(document) { document.inspect() }
+    SelectionContainer {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Profile 0x${document.profiles.toString(16)}", style = MaterialTheme.typography.titleMedium)
+            Text("${info.operationCount} operations · ${info.components.size} components · ${info.variables.size} named variables")
+            if (info.capabilities.isNotEmpty()) Text(info.capabilities.joinToString())
+            for (node in info.components.take(12)) {
+                val content = node.contentIds.joinToString(limit = 8)
+                val suffix = if (content.isEmpty()) "" else " · content $content"
+                Text("${node.layout} #${node.id}$suffix", fontFamily = FontFamily.Monospace, color = secondary)
+            }
+            if (info.components.size > 12) Text("Showing the first 12 components")
+            for (notice in info.diagnostics.take(8)) {
+                Text(notice.message, color = MaterialTheme.colorScheme.error)
             }
         }
     }

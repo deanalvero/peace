@@ -3,6 +3,7 @@ package io.github.deanalvero.peace.internal
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -77,7 +80,7 @@ internal data class Renderer(
         val scene = player.scene
         Resources()
         player.ClockVariables()
-        player.Animations()
+        if (!host.reduceMotion) player.Animations()
         Images()
         SideEffect { player.updateDensity(density.density, density.fontScale) }
         val description = scene.descriptionId?.let(player::text) ?: scene.header.description
@@ -86,7 +89,12 @@ internal data class Renderer(
         } else modifier
         val bounds = if (debug) outer.border(1.dp, Color(0xAAEC407A)) else outer
         Box(bounds.clipToBounds().onSizeChanged { player.updateSize(it.width, it.height) }) {
-            val content = Modifier.fillMaxSize().documentScale(scene)
+            val viewport = when (scene.header.fields[32] ?: scene.behavior?.scroll) {
+                1 -> Modifier.horizontalScroll(rememberScrollState())
+                2 -> Modifier.verticalScroll(rememberScrollState())
+                else -> Modifier
+            }
+            val content = viewport.fillMaxSize().documentScale(scene)
             Box(attributes(content, scene.root, visible = true)) {
                 Background(scene.root, Modifier.matchParentSize())
                 Children(scene.root)
@@ -140,7 +148,7 @@ internal data class Renderer(
         val removed = flag == 0 || flag and 16 != 0
         val visible = flag == 1 || flag and 32 != 0
         val animation = group.modifiers.filterIsInstance<Attribute.Animation>().lastOrNull()
-        if (animation != null && visibility != null) {
+        if (!host.reduceMotion && animation != null && visibility != null) {
             animation.Transition(!removed && visible) { Content(node, start, true) }
         } else if (!removed) {
             Content(node, start, visible)
@@ -241,11 +249,14 @@ internal data class Renderer(
     @Composable
     private fun measurements(node: Node): Modifier {
         if (probe) return Modifier
-        val ids = remember(player, node.id) { player.scene.measurements.filter { it.component == node.id } }
+        val ids = remember(player, node) { player.scene.measurementsFor(node) }
         val buffers = player.scene.bufferOwners.isNotEmpty()
         if (ids.isEmpty() && !buffers) return Modifier
         return Modifier.onGloballyPositioned { coordinates ->
-            if (buffers) player.componentSizes[node.id] = coordinates.size
+            if (buffers) {
+                player.componentSizes[node.id] = coordinates.size
+                for (id in node.content.contentIds) player.componentSizes[id] = coordinates.size
+            }
             for (binding in ids) {
                 val value = when (binding.kind) {
                     0, 6 -> coordinates.size.width.toFloat()

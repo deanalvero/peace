@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -34,9 +35,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Density
+import io.github.deanalvero.peace.DiagnosticKind
 import kotlin.math.atan2
 
-private class BrushState {
+private class BrushState(renderer: Renderer) {
+    val support = PaintSupport(renderer)
     var color = Color.Black
     var gradient: Brush? = null
     val paint: Brush get() = gradient ?: SolidColor(color)
@@ -69,14 +72,13 @@ private class BrushState {
                 else -> StrokeCap.Butt
             }
             8 -> style = value
-            9 -> gradient = null
+            9, 11, in 22..26 -> gradient = support.apply(change, player, gradient)
             10 -> quality = when (value) {
                 0 -> FilterQuality.None
                 1 -> FilterQuality.Low
                 2 -> FilterQuality.Medium
                 else -> FilterQuality.High
             }
-            11 -> gradient = change.gradient?.brush(player)
             13 -> tint = Color(value)
             17 -> quality = if (value == 0) FilterQuality.None else FilterQuality.Low
             18 -> blend = blendMode(value)
@@ -100,6 +102,7 @@ private class BrushState {
 }
 
 private class History {
+    var reportedLimit = false
     val conditions = mutableMapOf<Program, Pair<Float, Float>>()
     val impulses = mutableSetOf<Program>()
     val particles = mutableMapOf<ParticleSource, ParticleState>()
@@ -111,12 +114,12 @@ internal fun Renderer.Background(group: Group, modifier: Modifier) {
     val measurer = rememberTextMeasurer()
     val history = remember(player, player.revision, group) { History() }
     if (!probe && group.drawing.any { it is DrawOp.Measure }) {
-        val brush = BrushState()
+        val brush = BrushState(this)
         val frame = Frame(player)
         for (operation in group.drawing) {
             when (operation) {
                 is DrawOp.Paint -> operation.changes.forEach { brush.apply(it, frame) }
-                is DrawOp.Measure -> frame.outputs[operation.id] = density.measure(operation, frame, brush, this, measurer)
+                is DrawOp.Measure -> frame.outputs[operation.id] = density.measure(operation, frame, brush, measurer)
                 else -> Unit
             }
         }
@@ -149,12 +152,20 @@ private class Painter(
     val content: () -> Unit = {},
 ) {
     private var remaining = 40_000
-    private val brush = BrushState()
+    private val brush = BrushState(renderer)
+    private val spatial by lazy { Scene3D() }
     private var active = true
     private val targets = mutableSetOf<Int>()
 
+    private fun reportLimit() {
+        if (!history.reportedLimit) {
+            history.reportedLimit = true
+            renderer.host.report(DiagnosticKind.Limit, "Drawing budget exceeded")
+        }
+    }
+
     fun render(scope: DrawScope, commands: List<DrawOp>, values: Frame, level: Int = 0): Unit = with(scope) {
-        if (level >= 32 || remaining <= 0) return@with
+        if (level >= 32 || remaining <= 0) return@with reportLimit()
         var depth = 0
         val canvas = drawContext.canvas
         canvas.save()
@@ -197,34 +208,56 @@ private class Painter(
                     is DrawOp.Target, is DrawOp.Theme -> Unit
                     DrawOp.Content -> content()
                     is DrawOp.Run -> run(scope, op.program, values, level)
+                    is Spatial -> spatial.apply(op, values, scope, brush.color, brush.alpha) { cost ->
+                        remaining -= cost
+                        remaining >= 0
+                    }
+                    is DrawOp.Mesh -> mesh2D(op, values, brush.color, brush.alpha) { cost ->
+                        remaining -= cost
+                        remaining >= 0
+                    }
+                    is DrawOp.Compare -> {
+                        val source = values.value(op.rule.source) as? ParticleSource ?: continue
+                        val state = history.particles.getOrPut(source) { ParticleState(source) }
+                        state.compare(values, op.rule, { --remaining >= 0 }) { frame ->
+                            render(scope, op.body.drawing, frame, level + 1)
+                        }
+                    }
                     is DrawOp.Simulate -> {
                         val source = values.value(op.step.source) as? ParticleSource ?: continue
                         val state = history.particles.getOrPut(source) { ParticleState(source) }
-                        state.advance(values, op.step) { frame ->
-                            if (--remaining >= 0) render(scope, op.body.drawing, frame, level + 1)
+                        state.advance(values, op.step, { --remaining >= 0 }) { frame ->
+                            render(scope, op.body.drawing, frame, level + 1)
                         }
                     }
                     is DrawOp.Paint -> op.changes.forEach { brush.apply(it, values) }
                     is DrawOp.Shape -> shape(op, brush, values)
-                    is DrawOp.Text -> label(op, brush, measurer, renderer, values)
+                    is DrawOp.Text -> label(op, brush, measurer, values)
                     is DrawOp.Glyphs -> glyphs(op, values, brush.alpha)
-                    is DrawOp.Measure -> values.outputs[op.id] = measure(op, values, brush, renderer, measurer)
+                    is DrawOp.Measure -> values.outputs[op.id] = measure(op, values, brush, measurer)
                     is DrawOp.Along -> {
                         val curve = values.measurePath(op.path) ?: continue
                         val text = values.text(op.text) ?: continue
-                        var distance = values.number(op.horizontal)
+                        val horizontal = values.number(op.horizontal)
                         val vertical = values.number(op.vertical)
-                        val style = brush.textStyle(renderer, this)
-                        var i = 0
-                        while (i < text.length && distance <= curve.length && --remaining > 0) {
-                            val end = if (text[i].isHighSurrogate() && i + 1 < text.length) i + 2 else i + 1
-                            val glyph = measurer.measure(text.substring(i, end), style)
-                            val half = glyph.size.width / 2f
-                            onCurve(curve, distance + half) { point ->
-                                drawText(glyph, topLeft = point + Offset(-half, vertical - glyph.firstBaseline), alpha = brush.alpha)
+                        if (text.length > 1024) reportLimit()
+                        val layout = measurer.measure(
+                            text.take(1024), brush.textStyle(this), softWrap = false, maxLines = 1,
+                        )
+                        val origin = layout.getLineLeft(0)
+                        val seen = mutableSetOf<Pair<Float, Float>>()
+                        for (index in 0 until layout.getLineEnd(0, visibleEnd = true)) {
+                            if (--remaining <= 0) break
+                            val box = layout.getBoundingBox(index)
+                            if (box.width <= 0f || !seen.add(box.left to box.right)) continue
+                            val center = box.center.x
+                            onCurve(curve, horizontal + center - origin) { point ->
+                                val left = point.x - center
+                                val top = point.y + vertical - layout.firstBaseline
+                                clipRect(left + box.left, top, left + box.right, top + layout.size.height) {
+                                    drawText(layout, topLeft = Offset(left, top), alpha = brush.alpha)
+                                }
                             }
-                            i = end
-                            distance += glyph.size.width
                         }
                     }
                     is DrawOp.PathMatrix -> {
@@ -262,6 +295,7 @@ private class Painter(
             }
         } finally {
             repeat(depth + 1) { canvas.restore() }
+            if (remaining < 0) reportLimit()
         }
     }
 
@@ -294,16 +328,16 @@ private class Painter(
     }
 }
 
-private fun BrushState.textStyle(renderer: Renderer, density: androidx.compose.ui.unit.Density) = TextStyle(
+private fun BrushState.textStyle(density: Density) = TextStyle(
     color = color,
     fontSize = with(density) { size.toSp() },
     fontWeight = FontWeight(weight),
     fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-    fontFamily = renderer.font(family, weight, italic),
+    fontFamily = support.font(family, weight, italic),
 )
 
 private fun Density.measure(
-    op: DrawOp.Measure, values: Variables, paint: BrushState, renderer: Renderer, measurer: TextMeasurer,
+    op: DrawOp.Measure, values: Variables, paint: BrushState, measurer: TextMeasurer,
 ): Float {
     val text = values.text(op.text).orEmpty()
     val width: Float
@@ -316,7 +350,7 @@ private fun Density.measure(
         height = run.height
         baseline = height
     } else {
-        val layout = measurer.measure(text, paint.textStyle(renderer, this), softWrap = false, maxLines = 1)
+        val layout = measurer.measure(text, paint.textStyle(this), softWrap = false, maxLines = 1)
         width = layout.size.width.toFloat()
         height = layout.size.height.toFloat()
         baseline = layout.firstBaseline
@@ -332,7 +366,7 @@ private fun Density.measure(
 
 private inline fun BrushState.styles(draw: (DrawStyle) -> Unit) {
     if (style != 1) draw(Fill)
-    if (style != 0) draw(Stroke(width, miter, cap, join))
+    if (style != 0) draw(Stroke(width, miter, cap, join, support.effect))
 }
 
 private fun DrawScope.shape(op: DrawOp.Shape, brush: BrushState, player: Variables) {
@@ -341,7 +375,7 @@ private fun DrawScope.shape(op: DrawOp.Shape, brush: BrushState, player: Variabl
     val paint = brush.paint
     if (op.kind == Op.Line) {
         drawLine(
-            paint, start, Offset(value(2), value(3)), brush.width, brush.cap,
+            paint, start, Offset(value(2), value(3)), brush.width, brush.cap, pathEffect = brush.support.effect,
             alpha = brush.alpha, colorFilter = brush.filter, blendMode = brush.blend,
         )
         return
@@ -374,7 +408,6 @@ private fun DrawScope.label(
     op: DrawOp.Text,
     brush: BrushState,
     measurer: TextMeasurer,
-    renderer: Renderer,
     player: Variables,
 ) {
     val text = player.text(op.id) ?: return
@@ -387,7 +420,7 @@ private fun DrawScope.label(
             fontSize = brush.size.toSp(),
             fontWeight = FontWeight(brush.weight),
             fontStyle = if (brush.italic) FontStyle.Italic else FontStyle.Normal,
-            fontFamily = renderer.font(brush.family, brush.weight, brush.italic),
+            fontFamily = brush.support.font(brush.family, brush.weight, brush.italic),
             textDirection = if (op.rtl) TextDirection.Rtl else TextDirection.Ltr,
         ),
         softWrap = false,

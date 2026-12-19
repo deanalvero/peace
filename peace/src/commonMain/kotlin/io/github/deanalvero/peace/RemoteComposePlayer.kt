@@ -9,6 +9,8 @@ import io.github.deanalvero.peace.internal.Playback
 public fun interface BitmapLoader {
     public suspend fun loadBitmap(url: String): ImageBitmap?
 
+    public suspend fun loadFile(path: String): ImageBitmap? = null
+
     public suspend fun decodeBitmap(bytes: ByteArray): ImageBitmap? = null
 }
 

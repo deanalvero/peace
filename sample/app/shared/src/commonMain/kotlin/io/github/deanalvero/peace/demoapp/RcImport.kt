@@ -8,12 +8,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.DocumentException
+import io.github.deanalvero.peace.MaxDocumentBytes
+import io.github.deanalvero.peace.readDocumentBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
-internal const val MaxRcSize = 4 * 1024 * 1024
+internal const val MaxRcSize = MaxDocumentBytes
 internal const val SizeError = "Choose a file no larger than 4 MiB."
 internal const val ReadError = "The file could not be read. Try a different .rc file."
 
@@ -36,17 +38,10 @@ internal typealias ReadDocument = suspend () -> ImportedDocument
 @Composable
 internal expect fun rememberRcPicker(onPicked: (ReadDocument) -> Unit): () -> Unit
 
-internal fun readRcBytes(read: (ByteArray, Int, Int) -> Int): ByteArray {
-    var buffer = ByteArray(8192)
-    var size = 0
-    while (true) {
-        if (size == buffer.size) buffer = buffer.copyOf(minOf(buffer.size * 2, MaxRcSize + 1))
-        val count = read(buffer, size, buffer.size - size)
-        if (count < 0) return buffer.copyOf(size)
-        if (count == 0) throw ImportFailure(ReadError)
-        size += count
-        if (size > MaxRcSize) throw ImportFailure(SizeError)
-    }
+internal fun readRcBytes(read: (ByteArray, Int, Int) -> Int): ByteArray = try {
+    readDocumentBytes(read)
+} catch (error: DocumentException) {
+    throw ImportFailure(if (error.offset == MaxRcSize) SizeError else ReadError)
 }
 
 internal fun decodeImport(name: String?, read: () -> ByteArray): ImportedDocument {

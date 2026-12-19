@@ -108,9 +108,10 @@ internal class ProgramResult(
                 else -> previous ?: 0f
             }
         }
+        var carried: Float? = null
         val scope = object : Variables() {
             override val scene get() = values.variables.scene
-            override fun raw(id: Int) = if (id == this@ProgramResult.id) fallback else values.get(id)
+            override fun raw(id: Int) = if (id == this@ProgramResult.id) carried ?: fallback else values.get(id)
         }
         val iterations = scope.iterations(program.rule)
         val updates = program.body.edits.filter { it.list == id }
@@ -131,6 +132,17 @@ internal class ProgramResult(
                 }
             }
             return result
+        }
+        val result = program.locals[id]
+        if ((program.rule is Control.Loop || program.rule is Control.Each) &&
+            result is FloatFormula && result.code.reads(id)
+        ) {
+            val locals = program.locals - id
+            for (args in iterations) {
+                val frame = Frame(scope, locals + args)
+                carried = result.evaluate(Values(frame))
+            }
+            return carried ?: fallback
         }
         val args = iterations.lastOrNull() ?: return fallback
         val frame = Frame(scope, (program.locals - id) + args)

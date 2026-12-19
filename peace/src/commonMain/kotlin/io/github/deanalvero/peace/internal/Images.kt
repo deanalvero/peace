@@ -28,14 +28,10 @@ internal fun Wire.imageSource(): ImageSource {
     if (!(reference && width == 0 && height == 0) &&
         (width !in 1..4096 || height !in 1..4096 || width * height > 8_388_608)
     ) fail("Invalid bitmap dimensions")
-    if (reference) return ImageSource(width, height, url = text(10_000))
+    if (reference) return ImageSource(width, height, url = text(10_000), file = encoding == 2)
     val type = packedWidth ushr 16
     if (encoding !in listOf(0, 3, 4) || type !in 0..4) fail("Unsupported bitmap format")
     val data = buffer(4 * 1024 * 1024)
-    if (encoding == 3 || encoding == 4) {
-        if (data.isNotEmpty()) fail("Unexpected offscreen bitmap payload")
-        return ImageSource(width, height, rawType = -1, componentSized = encoding == 4)
-    }
     if (type == 2 || type == 3) {
         val stride = if (type == 2) 1 else 4
         if (data.size != width * height * stride) fail("Invalid raw image length")
@@ -45,6 +41,11 @@ internal fun Wire.imageSource(): ImageSource {
         var result = 0
         for (i in start until start + 4) result = (result shl 8) or (data[i].toInt() and 255)
         return result
+    }
+    if (encoding == 3 || encoding == 4) {
+        if (data.isNotEmpty() && (encoding != 4 || data.size != 4)) fail("Invalid offscreen bitmap payload")
+        val owner = if (data.isEmpty()) 0 else word(0)
+        return ImageSource(width, height, rawType = -1, componentSized = encoding == 4, componentId = owner)
     }
     if (data.size < 33 || word(0) != 0x89504e47.toInt() || word(4) != 0x0d0a1a0a ||
         word(8) != 13 || word(12) != 0x49484452 || word(16) != width || word(20) != height
@@ -98,6 +99,7 @@ internal fun Renderer.Images() {
                             val height = size?.height ?: source.height
                             if (player.reserveImage(id, width, height)) source.rawBitmap(width, height) else null
                         }
+                        source.url != null && source.file -> bitmapLoader?.loadFile(source.url)
                         source.url != null -> bitmapLoader?.loadBitmap(source.url)
                         else -> source.bytes?.let { bitmapLoader?.decodeBitmap(it.copyOf()) }
                     }
@@ -106,8 +108,12 @@ internal fun Renderer.Images() {
                 } catch (_: Exception) {
                     null
                 }
-                if (image != null) player.publish(id, image)
-                else host.report(DiagnosticKind.Resource, "Bitmap unavailable", id)
+                when {
+                    image == null -> host.report(DiagnosticKind.Resource, "Bitmap unavailable", id)
+                    !player.reserveImage(id, image.width, image.height) ->
+                        host.report(DiagnosticKind.Limit, "Decoded bitmap exceeds the pixel budget", id)
+                    else -> player.publish(id, image)
+                }
             }
         }
     }

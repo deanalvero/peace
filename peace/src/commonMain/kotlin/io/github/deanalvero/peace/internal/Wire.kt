@@ -33,7 +33,11 @@ internal enum class Op(val code: Int) {
     MeasureBitmapText(183), AnchorBitmapText(184), MatrixData(186), MatrixExpression(187),
     MatrixVector(188), Font(189), Offscreen(190), Wake(191), IdLookup(192), PathExpression(193),
     ThemeColor(196), DynamicList(197), ListUpdate(198), SoundExpression(206), Loop(215),
-    Compute(238), Skip(241), ForEach(244), Include(245), Define(246), Expand(247), Argument(248), Block(249);
+    Compute(238), Skip(241), ForEach(244), Include(245), Define(246), Expand(247), Argument(248), Block(249),
+    Shader(45), PropertyBundle(95), PropertyLookup(96), PropertyListener(98), EventHandler(100),
+    AddMesh(104), DrawMesh(105), MatrixMesh(106),
+    Mesh3D(110), Camera(111), Matrix3D(112), Draw3D(113), Paint3D(114), Lights(115),
+    VectorExpression(116), Surface3D(117), Texture(118), Primitive(120), ParticleCompare(194);
 
     companion object {
         val byCode = entries.associateBy(Op::code)
@@ -45,6 +49,7 @@ internal class Wire(private var bytes: ByteArray) {
         private set
 
     val exhausted get() = position == bytes.size
+    val counts = mutableMapOf<Int, Int>()
     private var operations = 0
 
     init {
@@ -61,6 +66,7 @@ internal class Wire(private var bytes: ByteArray) {
     fun op(): Op {
         if (++operations > 20_000) fail("Too many operations")
         val code = byte()
+        counts[code] = (counts[code] ?: 0) + 1
         return Op.byCode[code] ?: throw DocumentException(position - 1, "Unsupported opcode $code")
     }
 
@@ -167,8 +173,7 @@ internal class Wire(private var bytes: ByteArray) {
         if (!properties) {
             val width = int()
             val height = int()
-            long()
-            return Header(api, width, height, 0, 0, null)
+            return Header(api, width, height, 0, 0, null, capabilities = long())
         }
         if (api < 7) fail("Property header requires API 7 or later")
         val fields = mutableMapOf<Int, Any>()
@@ -201,6 +206,6 @@ internal class Wire(private var bytes: ByteArray) {
         }
         val density = number(27)
         if (density !in 0..2) fail("Unknown density behavior $density")
-        return Header(api, number(5, 256), number(6, 256), number(14), density, fields[9] as? String)
+        return Header(api, number(5, 256), number(6, 256), number(14), density, fields[9] as? String, fields)
     }
 }

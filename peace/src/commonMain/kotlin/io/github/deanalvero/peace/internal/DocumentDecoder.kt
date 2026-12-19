@@ -26,6 +26,11 @@ internal class DocumentDecoder(bytes: ByteArray) {
 
     fun decode(): Scene {
         val root = group(0)
+        for (key in listOf(15, 17, 18, 23, 24, 25, 26, 28, 29, 30, 33)) {
+            if (header.fields[key] != null && header.fields[key] != 0) {
+                notices += PlayerDiagnostic(DiagnosticKind.Unsupported, "Header feature $key uses player defaults", id = key)
+            }
+        }
         val owners = mutableMapOf<Int, Int>()
         var remaining = 20_000
         fun validate(group: Group, owner: Int, depth: Int) {
@@ -41,6 +46,7 @@ internal class DocumentDecoder(bytes: ByteArray) {
                         if (command.id != 0) owners[command.id] = if (command.mode and 2 == 0) owner else command.color
                     }
                     is DrawOp.Run -> validate(command.program.body, owner, depth + 1)
+                    is DrawOp.Compare -> validate(command.body, owner, depth + 1)
                     is DrawOp.Simulate -> validate(command.body, owner, depth + 1)
                     else -> Unit
                 }
@@ -50,9 +56,14 @@ internal class DocumentDecoder(bytes: ByteArray) {
             for (child in group.children) validate(child.content, child.id, depth + 1)
         }
         validate(root, 0, 0)
+        for ((id, source) in defaults) {
+            if (source is ImageSource && source.componentSized && source.componentId != 0) {
+                owners[id] = source.componentId
+            }
+        }
         return Scene(
             header, root, defaults, names, styles, description,
-            behavior, wire.systemIds, measurements, root.effects, notices, wakes, sounds, mappings, owners,
+            behavior, wire.systemIds, measurements, root.effects, notices, wakes, sounds, mappings, owners, wire.counts,
         )
     }
 
@@ -65,13 +76,17 @@ internal class DocumentDecoder(bytes: ByteArray) {
         val profiles = header.profiles
         val family = profiles and 0x300
         val allowed = when (op) {
-            Op.CoreText, Op.TextStyle, Op.AlignBy, Op.Subtext, Op.TextTransform, Op.MeasureBitmapText,
+            Op.ParticleCompare, Op.CoreText, Op.TextStyle, Op.AlignBy, Op.Subtext, Op.TextTransform, Op.MeasureBitmapText,
             Op.BitmapPath, Op.AnchorBitmapText, Op.DynamicList, Op.ListUpdate, Op.ThemeColor,
             Op.IdLookup, Op.MatrixPath, Op.PathExpression, Op.Wake, Op.Skip, Op.Offscreen ->
                 header.api >= 7 && family != 0
+            Op.Shader -> header.api == 6 || family == 0x200
             Op.Font -> header.api >= 7 && family == 0x200
+            Op.PropertyBundle, Op.PropertyLookup, Op.PropertyListener, Op.EventHandler,
             Op.Custom, Op.TextInput -> header.api >= 7 && family == 0x200 && profiles and 1 != 0
-            Op.Constraints, Op.Nested, Op.Flow, Op.MultiClick, Op.PathClipModifier,
+            Op.Mesh3D, Op.Camera, Op.Matrix3D, Op.Draw3D, Op.Paint3D, Op.Lights, Op.Surface3D, Op.Texture, Op.Primitive,
+            Op.AddMesh, Op.DrawMesh, Op.MatrixMesh,
+            Op.VectorExpression, Op.Constraints, Op.Nested, Op.Flow, Op.MultiClick, Op.PathClipModifier,
             Op.Compute, Op.Reference, Op.Include, Op.Define, Op.Expand, Op.Argument, Op.Block, Op.ForEach,
             Op.Sound, Op.SoundExpression, Op.PlaySound, Op.Binary, Op.MapVariable -> header.api >= 7 && family != 0 && profiles and 1 != 0
             Op.RootBehavior -> header.api == 6 || (family != 0 && profiles and 2 != 0)
@@ -145,8 +160,9 @@ internal class DocumentDecoder(bytes: ByteArray) {
         val areas = mutableListOf<ClickArea>()
         val edits = mutableListOf<ListEdit>()
         val effects = mutableListOf<Action>()
+        val contentIds = mutableListOf<Int>()
         fun include(inner: Group) {
-            expanded += inner.modifiers.size + inner.children.size + inner.drawing.size + inner.areas.size + inner.edits.size + inner.effects.size
+            expanded += inner.contentIds.size + inner.modifiers.size + inner.children.size + inner.drawing.size + inner.areas.size + inner.edits.size + inner.effects.size
             if (expanded > 20_000) fail("Expanded operation limit exceeded")
             modifiers += inner.modifiers
             children += inner.children
@@ -154,6 +170,7 @@ internal class DocumentDecoder(bytes: ByteArray) {
             areas += inner.areas
             edits += inner.edits
             effects += inner.effects
+            contentIds += inner.contentIds
         }
         fun runProgram(program: Program) {
             val body = program.body
@@ -248,6 +265,20 @@ internal class DocumentDecoder(bytes: ByteArray) {
                         drawing += DrawOp.Measure(target, text, type)
                     }
                 }
+                Op.Mesh3D, Op.Camera, Op.Matrix3D, Op.Draw3D, Op.Paint3D, Op.Lights, Op.Surface3D, Op.Texture, Op.Primitive -> {
+                    val command = spatial(op)
+                    if (op == Op.Primitive && command.mode !in setOf(0, 1, 2, 3, 10, 11)) {
+                        notices += PlayerDiagnostic(DiagnosticKind.Unsupported, "Unsupported 3D primitive ${command.mode}", id = command.id)
+                    }
+                    drawing += command
+                }
+                Op.DrawMesh -> drawing += DrawOp.Mesh(id(), int(), id())
+                Op.MatrixMesh -> {
+                    val mesh = id()
+                    val position = scalar() to scalar()
+                    drawing += DrawOp.Mesh(mesh, int(), 0, position)
+                }
+                Op.ParticleCompare -> drawing += DrawOp.Compare(particleRule(), group(depth + 1))
                 Op.ParticleLoop -> drawing += DrawOp.Simulate(particleStep(), group(depth + 1))
                 Op.PathText -> drawing += DrawOp.Along(id(), id(), scalar(), scalar())
                 Op.MatrixPath -> drawing += DrawOp.PathMatrix(id(), scalar(), scalar(), int())
@@ -263,9 +294,11 @@ internal class DocumentDecoder(bytes: ByteArray) {
                 Op.CollapsibleRow, Op.CollapsibleColumn -> children += node(op, depth + 1)
 
                 Op.Content, Op.CanvasContent, Op.CanvasOperations -> {
-                    if (op != Op.CanvasOperations) int()
+                    if (op != Op.CanvasOperations) contentIds += id()
                     include(group(depth + 1))
                 }
+                Op.PropertyBundle, Op.PropertyLookup, Op.PropertyListener, Op.EventHandler ->
+                    modifiers += property(op) { actions(depth + 1) }
                 Op.TouchDown, Op.TouchUp, Op.TouchCancel -> modifiers += Attribute.Touch(op, actions(depth + 1))
                 Op.TouchExpression -> {
                     val id = id()
@@ -393,7 +426,7 @@ internal class DocumentDecoder(bytes: ByteArray) {
             }
             if (modifiers.size > 96) fail("Too many modifiers on one component")
         }
-        Group(modifiers, children, drawing, areas, edits, effects)
+        Group(modifiers, children, drawing, areas, edits, effects, contentIds)
     }
 
     private fun node(op: Op, depth: Int): Node = with(wire) {
@@ -466,6 +499,9 @@ internal class DocumentDecoder(bytes: ByteArray) {
 
     private fun data(op: Op): Boolean = with(wire) {
         when (op) {
+            Op.AddMesh -> defaults[declare()] = mesh2D()
+            Op.VectorExpression -> vectorExpression(defaults)
+            Op.Shader -> defaults[declare()] = shader()
             Op.Particles -> defaults[declare()] = particles()
             Op.DataMap -> {
                 val target = declare()

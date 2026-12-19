@@ -14,6 +14,7 @@ import io.github.deanalvero.peace.EmptyHost
 import io.github.deanalvero.peace.RemotePlayerHost
 import io.github.deanalvero.peace.StateUpdater
 import kotlin.time.Clock
+import kotlin.time.Instant
 
 internal abstract class Variables {
     abstract val scene: Scene
@@ -32,12 +33,20 @@ internal abstract class Variables {
         else Values(this).number(input, fallback)
 }
 
+internal data class PlaybackTime(val instant: Instant, val elapsed: Float)
+
 internal class Playback(
     val document: CoreDocument,
     private val parent: Playback? = null,
     private val locals: Map<Int, Any> = emptyMap(),
+    val clock: Clock = parent?.clock ?: Clock.System,
+    val offset: (Instant) -> Int = parent?.offset ?: { 0 },
 ) : Variables(), StateUpdater {
-    var host: RemotePlayerHost = parent?.host ?: EmptyHost
+    var manualTime by mutableStateOf<PlaybackTime?>(null)
+        private set
+    val manual: Boolean get() = manualTime != null
+    var host: RemotePlayerHost = EmptyHost
+        get() = parent?.host ?: field
     override val scene = document.scene
     val componentSizes = mutableStateMapOf<Int, IntSize>()
     private val pixels by lazy {
@@ -63,11 +72,17 @@ internal class Playback(
     private val builtin = Array(36) { mutableStateOf<Any?>(null) }
 
     init {
-        publish(LOADED, Clock.System.now().toEpochMilliseconds())
-        publish(NOW, raw(LOADED))
+        if (parent == null) {
+            val now = clock.now()
+            publish(LOADED, now.toEpochMilliseconds())
+            publish(NOW, now.toEpochMilliseconds())
+            updateTime(now)
+        }
         publish(10, 0f)
         publish(28, scene.header.api.toFloat())
     }
+
+    val properties: ComponentProperties = parent?.properties ?: ComponentProperties(this)
 
     fun publish(id: Int, value: Any?) {
         if (id in 1..35) builtin[id].value = value
@@ -89,13 +104,26 @@ internal class Playback(
         publish(33, 14f * density * fontScale)
     }
 
+    fun setTime(time: PlaybackTime?) {
+        if (manualTime == time) return
+        val previous = manualTime?.elapsed ?: number(Scalar.reference(30))
+        manualTime = time
+        if (time != null) {
+            publish(31, (time.elapsed - previous).coerceAtLeast(0f))
+            publish(30, time.elapsed)
+        }
+        updateTime(time?.instant ?: clock.now())
+    }
+
     fun clear() {
+        setTime(null)
         revision++
         overrides.clear()
+        properties.reset()
         for ((id, default) in scene.defaults) if (default is TouchSpec) publish(id, null)
     }
 
-    private fun put(name: String, type: Int, value: Any?) {
+    fun put(name: String, type: Int, value: Any?) {
         for (binding in scene.names[name].orEmpty()) {
             if (binding.type == type) write(binding.id, value)
         }

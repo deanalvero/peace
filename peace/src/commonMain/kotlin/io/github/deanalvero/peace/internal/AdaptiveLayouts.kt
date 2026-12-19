@@ -56,7 +56,7 @@ internal fun Renderer.StateLayout(node: Node, modifier: Modifier) {
 @Composable
 private fun Renderer.Alternative(container: Node, selected: Node) {
     val animation = container.content.modifiers.filterIsInstance<Attribute.Animation>().lastOrNull()
-    if (probe || animation == null || animation.millis == 0) {
+    if (probe || host.reduceMotion || animation == null || animation.millis == 0) {
         key(selected) { Component(selected, Modifier) }
     } else {
         val spec = tween<Float>(animation.millis, easing = easing(animation.easing))

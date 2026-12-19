@@ -70,10 +70,15 @@ internal fun Wire.paint(): DrawOp.Paint {
         when (kind) {
             1, 5, 6, 12 -> changes += PaintChange(kind, observe(Scalar(word())).bits)
             4, 19 -> changes += PaintChange(kind, word())
-            9 -> {
-                if (word() != 0) fail("Unsupported shader")
-                changes += PaintChange(kind, 0)
-            }
+            9, 22 -> changes += PaintChange(kind, word())
+            23 -> changes += PaintChange(kind, argument, words = List(count(argument, 8) * 2) { index ->
+                if (index % 2 == 0) word() else observe(Scalar(word())).bits
+            })
+            24 -> changes += PaintChange(kind, resolve(word()), words = listOf(word(), word()))
+            25 -> changes += PaintChange(kind, argument, words = List(count(argument, 256)) {
+                observe(Scalar(word())).bits
+            })
+            26 -> changes += PaintChange(kind, word(), words = listOf(argument))
             11 -> {
                 val packed = word()
                 val size = count(packed and 0xffff, 255)

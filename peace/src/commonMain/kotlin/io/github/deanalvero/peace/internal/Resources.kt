@@ -1,15 +1,16 @@
 package io.github.deanalvero.peace.internal
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import io.github.deanalvero.peace.DiagnosticKind
+import io.github.deanalvero.peace.EmptyHost
 import io.github.deanalvero.peace.PlayerDiagnostic
 import io.github.deanalvero.peace.RemotePlayerHost
 import io.github.deanalvero.peace.RemoteSensor
 import kotlinx.coroutines.delay
-import kotlin.time.Clock
 import kotlin.time.Instant
 
 internal class FontResource(val type: Int, val bytes: ByteArray)
@@ -26,7 +27,14 @@ internal fun RemotePlayerHost.report(kind: DiagnosticKind, message: String, id: 
 @Composable
 internal fun Renderer.Resources() {
     val scene = player.scene
-    SideEffect { player.host = host }
+    DisposableEffect(player, host) {
+        player.host = host
+        onDispose {
+            player.host = EmptyHost
+            player.properties.callbacks = null
+        }
+    }
+    SideEffect { player.properties.callbacks = callbacks.value }
     for (id in scene.systemIds) {
         if (id in 17..26) {
             val reading = host.sensor(RemoteSensor.entries[id - 17])?.takeIf(Float::isFinite)
@@ -35,6 +43,9 @@ internal fun Renderer.Resources() {
     }
     for ((id, data) in scene.defaults) {
         when (data) {
+            is ShaderSpec -> if (!host.trustedContent) LaunchedEffect(host, data) {
+                host.report(DiagnosticKind.Unsupported, "Shader disabled for untrusted content", id)
+            }
             is ThemeResource -> {
                 val index = if (dark) data.dark else data.light
                 val color = host.themeColor(data.group, index, dark) ?: if (dark) data.night else data.day
@@ -53,10 +64,11 @@ internal fun Renderer.Resources() {
         for (notice in scene.notices) host.diagnostic(notice)
         player.dispatch(scene.startup, callbacks.value)
     }
-    if (NOW in scene.systemIds || scene.wakes.isNotEmpty()) {
+    if (!player.manual && (NOW in scene.systemIds || scene.wakes.isNotEmpty())) {
         LaunchedEffect(player, player.revision) {
             while (true) {
-                player.publish(NOW, Clock.System.now().toEpochMilliseconds())
+                if (player.manual) return@LaunchedEffect
+                player.publish(NOW, player.clock.now().toEpochMilliseconds())
                 val seconds = scene.wakes.map { player.number(it) }.filter { it > 0f }.minOrNull()
                 val wait = ((seconds ?: 1f) * 1000).toLong().coerceIn(16L, if (NOW in scene.systemIds) 1000L else 86_400_000L)
                 delay(wait)

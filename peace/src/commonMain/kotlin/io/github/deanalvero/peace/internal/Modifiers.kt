@@ -72,7 +72,7 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
             is Attribute.Offset -> result.absoluteOffset(dimension(item.x), dimension(item.y))
             is Attribute.ZIndex -> result.zIndex(player.number(item.z))
             is Attribute.Visibility, is Attribute.AlignBy, is Attribute.Drag,
-            is Attribute.Touch, is Attribute.Animation, is Attribute.Priority -> result
+            is PropertyOp, is Attribute.Touch, is Attribute.Animation, is Attribute.Priority -> result
             is Attribute.Marquee -> if (probe || item.velocity == 0f) result else result.basicMarquee(
                 iterations = item.iterations,
                 animationMode = if (item.focused) MarqueeAnimationMode.WhileFocused else MarqueeAnimationMode.Immediately,

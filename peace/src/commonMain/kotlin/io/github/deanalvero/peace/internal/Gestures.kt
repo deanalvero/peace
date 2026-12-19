@@ -112,7 +112,8 @@ internal fun Renderer.gestures(group: Group, ripple: MutableInteractionSource?):
     val drags = group.modifiers.filterIsInstance<Attribute.Drag>()
     val observe = group === player.scene.root && player.scene.systemIds.any { it in 13..16 || it == 29 }
     val transforms = group === player.scene.root && host.observeTransforms
-    if (ripple == null && !observe && !transforms && events.isEmpty() && drags.isEmpty()) return Modifier
+    val routed = group.modifiers.any { it is PropertyOp.Event && it.type == 1 }
+    if (!routed && ripple == null && !observe && !transforms && events.isEmpty() && drags.isEmpty()) return Modifier
     fun dispatch(event: Op) {
         for (handler in events) if (handler.event == event) player.dispatch(handler.actions, callbacks.value)
     }
@@ -127,6 +128,20 @@ internal fun Renderer.gestures(group: Group, ripple: MutableInteractionSource?):
                 val tracker = VelocityTracker()
                 tracker.addPosition(down.uptimeMillis, down.position)
                 player.pointer(down.position, Offset.Zero, down.uptimeMillis)
+                var location = down.position
+                var speed = Offset.Zero
+                fun route(subtype: Int): Boolean {
+                    if (!routed) return false
+                    val data = floatArrayOf(down.id.value.toFloat(), location.x, location.y, speed.x, speed.y)
+                    var consumed = false
+                    for (pass in 0..3) {
+                        val metadata = (subtype shl 2) or pass or if (consumed) 128 else 0
+                        val flags = player.event(group, 1, metadata, data, callbacks.value)
+                        if (flags and 1 != 0) consumed = true
+                    }
+                    return consumed
+                }
+                if (route(0)) down.consume()
                 dispatch(Op.TouchDown)
                 val active = drags.map { DragSession(player, it) }
                 var previous = down.uptimeMillis
@@ -150,7 +165,10 @@ internal fun Renderer.gestures(group: Group, ripple: MutableInteractionSource?):
                         tracker.addPosition(change.uptimeMillis, change.position)
                         val velocity = tracker.calculateVelocity()
                         player.pointer(change.position, Offset(velocity.x, velocity.y), change.uptimeMillis)
+                        location = change.position
+                        speed = Offset(velocity.x, velocity.y)
                         if (change.position != change.previousPosition) {
+                            if (route(2)) change.consume()
                             for (session in active) session.move(change.uptimeMillis - previous)
                             if (active.isNotEmpty()) change.consume()
                             previous = change.uptimeMillis
@@ -162,6 +180,7 @@ internal fun Renderer.gestures(group: Group, ripple: MutableInteractionSource?):
                     }
                 } finally {
                     ripple?.tryEmit(if (released) PressInteraction.Release(press) else PressInteraction.Cancel(press))
+                    route(if (released) 1 else 3)
                     dispatch(if (released) Op.TouchUp else Op.TouchCancel)
                 }
                 if (released && active.isNotEmpty()) {

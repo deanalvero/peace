@@ -23,9 +23,13 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,6 +59,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -134,6 +139,10 @@ private fun Catalogue(list: LazyListState, gallery: GalleryModel, dual: Boolean,
             Column(Modifier.weight(1f)) {
                 Text("Peace", fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
                 Text("Remote Compose", color = secondary, fontSize = 14.sp)
+            }
+            val uriHandler = LocalUriHandler.current
+            IconButton(onClick = { uriHandler.openUri("https://github.com/deanalvero/peace") }) {
+                Icon(Icons.Filled.Code, contentDescription = "View Peace on GitHub")
             }
             Text("0.1.0", Modifier.background(canvas, RoundedCornerShape(8.dp)).padding(8.dp, 5.dp), fontSize = 12.sp)
         }

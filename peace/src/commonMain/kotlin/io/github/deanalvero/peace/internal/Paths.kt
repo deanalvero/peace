@@ -1,5 +1,6 @@
 package io.github.deanalvero.peace.internal
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.PathMeasure
@@ -86,6 +87,23 @@ internal fun Wire.pathFormula(): Formula {
     }
 }
 
+private fun Path.conic(start: Offset, control: Offset, end: Offset, weight: Float) {
+    fun subdivide(a: Offset, b: Offset, c: Offset, w: Float, depth: Int) {
+        val ab = (a + b * w) / (1f + w)
+        val bc = (c + b * w) / (1f + w)
+        val mid = (ab + bc) * 0.5f
+        val error = mid - (a + c) * 0.5f
+        if (depth == 0 || error.getDistanceSquared() <= 0.0625f) {
+            lineTo(c.x, c.y)
+            return
+        }
+        val subWeight = kotlin.math.sqrt((1f + w) * 0.5f)
+        subdivide(a, ab, mid, subWeight, depth - 1)
+        subdivide(mid, bc, c, subWeight, depth - 1)
+    }
+    subdivide(start, control, end, weight, 7)
+}
+
 internal fun Variables.path(id: Int, blend: Tween? = null): Path? =
     resolvePath(id, blend, mutableMapOf(), 0)
 
@@ -132,14 +150,10 @@ private fun Variables.resolvePath(id: Int, blend: Tween?, cache: MutableMap<Int,
             12 -> path.quadraticTo(p(2), p(3), p(4), p(5))
             13 -> {
                 val weight = p(6).coerceAtLeast(0f)
-                val xy = FloatArray(6) { p(it) }
-                for (step in 1..24) {
-                    val t = step / 24f
-                    val a = (1 - t) * (1 - t)
-                    val b = 2 * weight * t * (1 - t)
-                    val c = t * t
-                    fun coord(i: Int) = (a * xy[i] + b * xy[i + 2] + c * xy[i + 4]) / (a + b + c)
-                    path.lineTo(coord(0), coord(1))
+                if (weight == 1f) {
+                    path.quadraticTo(p(2), p(3), p(4), p(5))
+                } else {
+                    path.conic(Offset(p(0), p(1)), Offset(p(2), p(3)), Offset(p(4), p(5)), weight)
                 }
             }
             14 -> path.cubicTo(p(2), p(3), p(4), p(5), p(6), p(7))

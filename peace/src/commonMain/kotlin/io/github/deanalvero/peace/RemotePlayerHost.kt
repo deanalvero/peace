@@ -2,6 +2,9 @@ package io.github.deanalvero.peace
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontFamily
 
 public enum class RemoteSensor {
@@ -21,7 +24,18 @@ public data class PlayerDiagnostic(
     val id: Int? = null,
 )
 
+public data class RemoteShader(
+    val source: String,
+    val floats: Map<String, FloatArray>,
+    val integers: Map<String, IntArray>,
+    val images: Map<String, ImageBitmap>,
+)
+
 public interface RemotePlayerHost {
+    public val trustedContent: Boolean get() = false
+    public val reduceMotion: Boolean get() = false
+    public fun shader(shader: RemoteShader): Brush? = null
+    public fun pathEffect(parameters: FloatArray): PathEffect? = null
     public fun diagnostic(event: PlayerDiagnostic) {}
     public fun haptic(type: Int) {}
     public fun sound(id: Int, data: ByteArray, left: Float, right: Float, rate: Float, parameters: List<Float>) {}

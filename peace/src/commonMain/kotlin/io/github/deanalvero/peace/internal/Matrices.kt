@@ -8,21 +8,21 @@ import kotlin.math.tan
 
 private const val MATRIX_OP = 0x320000
 
-private fun identity() = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
+internal fun identity() = FloatArray(16) { if (it % 5 == 0) 1f else 0f }
 
-private fun product(a: FloatArray, b: FloatArray) = FloatArray(16) { index ->
+internal fun product(a: FloatArray, b: FloatArray) = FloatArray(16) { index ->
     var total = 0f
     for (k in 0..3) total += a[index / 4 * 4 + k] * b[index % 4 + k * 4]
     total
 }
 
-private fun translation(x: Float, y: Float, z: Float = 0f) = identity().apply {
+internal fun translation(x: Float, y: Float, z: Float = 0f) = identity().apply {
     this[3] = x
     this[7] = y
     this[11] = z
 }
 
-private fun rotation(degrees: Float, x: Float, y: Float, z: Float): FloatArray {
+internal fun rotation(degrees: Float, x: Float, y: Float, z: Float): FloatArray {
     val angle = (degrees * PI / 180).toFloat()
     val c = cos(angle)
     val s = sin(angle)

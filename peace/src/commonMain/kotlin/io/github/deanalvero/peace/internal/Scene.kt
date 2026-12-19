@@ -24,6 +24,8 @@ internal data class Header(
     val profiles: Int,
     val densityMode: Int,
     val description: String?,
+    val fields: Map<Int, Any> = emptyMap(),
+    val capabilities: Long = 0L,
 )
 
 internal data class Scene(
@@ -42,7 +44,21 @@ internal data class Scene(
     val sounds: Map<Int, SoundSettings> = emptyMap(),
     val mappings: Map<Int, List<Mapping>> = emptyMap(),
     val bufferOwners: Map<Int, Int> = emptyMap(),
-)
+    val operations: Map<Int, Int> = emptyMap(),
+) {
+    private val measurementsByComponent = measurements.groupBy { it.component }
+
+    fun measurementsFor(node: Node): List<Measurement> {
+        val own = measurementsByComponent[node.id].orEmpty()
+        if (node.content.contentIds.isEmpty() || measurementsByComponent.isEmpty()) return own
+        return buildList {
+            addAll(own)
+            for (id in node.content.contentIds.distinct()) {
+                if (id != node.id) addAll(measurementsByComponent[id].orEmpty())
+            }
+        }
+    }
+}
 
 internal data class Binding(val id: Int, val type: Int)
 internal data class RootBehavior(val scroll: Int, val alignment: Int, val sizing: Int, val mode: Int)
@@ -58,6 +74,7 @@ internal data class Group(
     val areas: List<ClickArea>,
     val edits: List<ListEdit> = emptyList(),
     val effects: List<Action> = emptyList(),
+    val contentIds: List<Int> = emptyList(),
 )
 
 internal data class Node(
@@ -85,6 +102,8 @@ internal class ImageSource(
     val width: Int, val height: Int,
     val url: String? = null, val bytes: ByteArray? = null, val rawType: Int = 0,
     val componentSized: Boolean = false,
+    val componentId: Int = 0,
+    val file: Boolean = false,
 )
 internal data class ColorSpec(val id: Int?, val rgba: List<Scalar>)
 internal data class ClickArea(
@@ -158,6 +177,8 @@ internal sealed interface Action {
 
 internal sealed interface DrawOp {
     class Run(val program: Program) : DrawOp
+    class Mesh(val id: Int, val mode: Int, val image: Int, val matrix: Pair<Scalar, Scalar>? = null) : DrawOp
+    class Compare(val rule: ParticleRule, val body: Group) : DrawOp
     class Simulate(val step: ParticleStep, val body: Group) : DrawOp
     class Measure(val id: Int, val text: Int, val type: Int, val font: Int = -1, val spacing: Scalar = Scalar.Zero) : DrawOp
     class Along(val text: Int, val path: Int, val vertical: Scalar, val horizontal: Scalar) : DrawOp
@@ -191,7 +212,7 @@ internal sealed interface DrawOp {
 }
 
 internal data class Anchor(val x: Scalar, val y: Scalar, val baselineRelative: Boolean)
-internal data class PaintChange(val kind: Int, val value: Int, val gradient: Gradient? = null)
+internal data class PaintChange(val kind: Int, val value: Int, val gradient: Gradient? = null, val words: List<Int> = emptyList())
 internal data class Gradient(
     val type: Int, val mask: Int, val colors: List<Int>, val stops: List<Scalar>,
     val geometry: List<Scalar>, val tile: Int,

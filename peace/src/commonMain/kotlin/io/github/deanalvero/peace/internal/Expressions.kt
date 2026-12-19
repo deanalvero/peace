@@ -4,9 +4,13 @@ import androidx.compose.animation.core.CubicBezierEasing
 import kotlin.math.*
 
 internal class FloatProgram(private val tokens: List<Scalar>) {
+    fun reads(id: Int): Boolean = tokens.any { it.variable == id }
+
     fun evaluate(values: Values, x: Float = 0f, y: Float = 0f, z: Float = 0f): Float {
         val stack = FloatArray(tokens.size + 1)
         val registers = FloatArray(4)
+        var random: SeededRandom? = null
+        fun nextRandom() = random?.next() ?: kotlin.random.Random.nextFloat()
         var depth = 0
         fun pop() = stack[--depth]
         for (token in tokens) {
@@ -17,6 +21,8 @@ internal class FloatProgram(private val tokens: List<Scalar>) {
             }
             val code = id - FLOAT_OP
             when (code) {
+                39 -> stack[depth++] = nextRandom()
+                40 -> random = pop().takeUnless { it == 0f }?.let { SeededRandom(it.toRawBits()) }
                 46 -> {
                     stack[depth] = stack[depth - 1]
                     depth++
@@ -69,11 +75,12 @@ internal class FloatProgram(private val tokens: List<Scalar>) {
                         29 -> a * 57.29578f
                         30 -> a * 0.017453292f
                         31 -> ceil(a)
-                        in 32..38, 75, 76, 78, 79 -> values.arrayOp(code, a.toInt(), b)
+                        in 32..38, in 75..79 -> values.arrayOp(code, a.toInt(), b)
                         41 -> {
                             val x = (a.toBits() shl 13) xor a.toBits()
                             1f - ((x * (x * x * 15731 + 789221) + 1376312589) and Int.MAX_VALUE) / 1073741824f
                         }
+                        42 -> a + nextRandom() * (b - a)
                         43 -> a * a + b * b
                         44 -> if (a > b) 1f else 0f
                         45 -> a * a
@@ -102,13 +109,22 @@ internal class FloatProgram(private val tokens: List<Scalar>) {
     }
 }
 
-private const val FLOAT_OP = 0x310000
+internal class SeededRandom(seed: Int) {
+    private var state = seed.toLong() xor 0x5deece66dL
 
-private fun arity(op: Int) = when (op) {
-    in 1..8, 12, 24, 32, 38, 43, 44, 47, 48, 54, 75, 76, 79 -> 2
-    in 9..11, in 13..23, in 28..31, in 33..37, 41, 45, 46, in 51..53, in 56..59, 73, 78 -> 1
+    fun next(): Float {
+        state = (state * 0x5deece66dL + 11) and 0xffffffffffffL
+        return (state ushr 24).toFloat() / 16777216f
+    }
+}
+
+internal const val FLOAT_OP = 0x310000
+
+internal fun arity(op: Int) = when (op) {
+    in 1..8, 12, 24, 32, 38, 42, 43, 44, 47, 48, 54, 75, 76, 77, 79 -> 2
+    in 9..11, in 13..23, in 28..31, in 33..37, 40, 41, 45, 46, in 51..53, in 56..59, 73, 78 -> 1
     in 25..27, 49, 50 -> 3
-    55, in 60..63, in 70..72 -> 0
+    39, 55, in 60..63, in 70..72 -> 0
     74 -> 5
     else -> -1
 }
@@ -128,7 +144,7 @@ internal fun Wire.program(size: Int): FloatProgram {
         depth += when (op) {
             46 -> 1
             48, 55 -> 0
-            in 56..59 -> -1
+            40, in 56..59 -> -1
             else -> 1 - n
         }
     }
@@ -165,6 +181,11 @@ private fun Values.arrayOp(code: Int, id: Int, index: Float): Float {
         37 -> items.size.toFloat()
         38, 75 -> spline(items.map { number(it) }, index, code == 75)
         76 -> (0..index.toInt().coerceIn(-1, items.lastIndex)).fold(0f) { total, i -> total + at(i) }
+        77 -> {
+            val other = (get(index.toInt()) as? FloatList)?.items ?: return 0f
+            if (other.size != items.size) return 0f
+            items.indices.fold(0f) { sum, i -> sum + number(items[i]) * number(other[i]) }
+        }
         78 -> items.fold(0f) { total, v -> total + number(v).let { it * it } }
         else -> {
             val x = index.coerceIn(0f, 1f) * items.lastIndex

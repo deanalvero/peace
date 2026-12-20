@@ -1,6 +1,7 @@
 package io.github.deanalvero.peace.demoapp
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -50,10 +50,9 @@ import androidx.compose.ui.unit.sp
 import io.github.deanalvero.peace.BitmapLoader
 import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.LocalRemotePlayerHost
-import io.github.deanalvero.peace.PlayerDiagnostic
 import io.github.deanalvero.peace.RemoteDocumentPlayer
-import io.github.deanalvero.peace.RemotePlayerHost
 import io.github.deanalvero.peace.inspect
+import io.github.deanalvero.peace.rememberRemotePlayerState
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import peace.sample.app.shared.generated.resources.Res
 import kotlin.coroutines.cancellation.CancellationException
@@ -93,7 +92,7 @@ internal fun PreviewPanel(item: GalleryItem) {
     ) {
         Loaded(item, {
             when (item) {
-                is Sample -> CoreDocument.decode(item.generate())
+                is Sample -> item.decode()
                 is ImportedDocument -> item.document
             }
         }) { document ->
@@ -109,7 +108,7 @@ internal fun PreviewPanel(item: GalleryItem) {
                     Switch(debug, { debug = it }, Modifier.semantics { contentDescription = "Show bounds" })
                     TextButton(onClick = { revision++ }, modifier = Modifier.padding(start = 12.dp)) { Text("Reset") }
                 }
-                if (item is ImportedDocument) DocumentDetails(document)
+                DocumentDetails(document)
             }
         }
     }
@@ -128,6 +127,9 @@ private fun DocumentDetails(document: CoreDocument) {
             Text("Profile 0x${document.profiles.toString(16)}", style = MaterialTheme.typography.titleMedium)
             Text("${info.operationCount} operations · ${info.components.size} components · ${info.variables.size} named variables")
             if (info.capabilities.isNotEmpty()) Text(info.capabilities.joinToString())
+            if (info.variables.isNotEmpty()) {
+                Text(info.variables.joinToString(limit = 12) { it.name }, fontFamily = FontFamily.Monospace)
+            }
             for (node in info.components.take(12)) {
                 val content = node.contentIds.joinToString(limit = 8)
                 val suffix = if (content.isEmpty()) "" else " · content $content"
@@ -160,51 +162,40 @@ private fun Modifier.fitDocument(document: CoreDocument): Modifier = layout { me
 @Composable
 private fun PreviewCard(document: CoreDocument, item: GalleryItem, debug: Boolean) {
     val imported = item is ImportedDocument
-    var checkedIn by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<String?>(null) }
+    val player = rememberRemotePlayerState(document)
     val haptics = LocalHapticFeedback.current
-    val host = remember(haptics, imported) {
-        object : RemotePlayerHost {
-            override fun haptic(type: Int) {
-                if (!imported) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            }
-
-            override fun diagnostic(event: PlayerDiagnostic) {
-                status = event.message
-            }
-        }
+    val playback = remember(item, player, haptics) {
+        GalleryPlayback(item, player) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     }
-    val card = if (imported) Modifier.fitDocument(document).background(Color.White)
-    else Modifier.fillMaxWidth().height(248.dp).clip(RoundedCornerShape(20.dp))
+    val card = Modifier.fitDocument(document).then(
+        if (imported) Modifier.background(Color.White) else Modifier.clip(RoundedCornerShape(20.dp)),
+    )
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        CompositionLocalProvider(LocalRemotePlayerHost provides host) {
-            RemoteDocumentPlayer(
-                document = document,
-                documentWidth = document.width,
-                documentHeight = document.height,
-                modifier = card.fillMaxSize(),
-                debugMode = if (debug) 1 else 0,
-                bitmapLoader = SampleImages,
-                customSupport = fareComponents,
-                rcResolver = fareDocuments,
-                onAction = { id, metadata -> status = "Action $id · $metadata" },
-                onNamedAction = { name, _, state ->
-                    if (name == "checkIn") {
-                        checkedIn = !checkedIn
-                        state.setUserLocalString("label", if (checkedIn) "Checked in" else null)
-                    } else {
-                        status = "Action $name"
-                    }
-                },
-            )
-        }
+        GalleryPlayer(playback, card.fillMaxSize(), debug)
     }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val hint = if (item is Sample) item.hint else "Playing a local file. External resources are disabled."
-        Text(status ?: hint, style = MaterialTheme.typography.bodyLarge)
+        Text(playback.status ?: hint, style = MaterialTheme.typography.bodyLarge)
         Text(
             "API " + document.apiLevel + "   /   " + document.width + " × " + document.height,
             color = secondary, fontFamily = FontFamily.Monospace, fontSize = 13.sp,
+        )
+    }
+}
+
+@Composable
+internal fun GalleryPlayer(playback: GalleryPlayback, modifier: Modifier, debug: Boolean = false) {
+    CompositionLocalProvider(LocalRemotePlayerHost provides playback.host) {
+        RemoteDocumentPlayer(
+            state = playback.player,
+            darkTheme = playback.night ?: isSystemInDarkTheme(),
+            modifier = modifier,
+            debugMode = if (debug) 1 else 0,
+            bitmapLoader = SampleImages,
+            customSupport = fareComponents,
+            rcResolver = fareDocuments,
+            onAction = playback::action,
+            onNamedAction = playback::namedAction,
         )
     }
 }

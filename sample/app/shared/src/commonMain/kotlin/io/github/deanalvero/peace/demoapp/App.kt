@@ -239,6 +239,133 @@ private fun Emblem(item: Sample) {
                 line(27, 21, 32, 29)
                 line(10, 29, 32, 29)
             }
+            Sample.BarChart -> {
+                line(10, 30, 32, 30)
+                for ((i, h) in listOf(8, 17, 12, 20).withIndex()) line(13 + 5 * i, 30, 13 + 5 * i, 30 - h)
+            }
+            Sample.LineChart -> {
+                line(10, 28, 17, 18)
+                line(17, 18, 23, 23)
+                line(23, 23, 32, 12)
+                dot(17, 18, 2)
+                dot(23, 23, 2)
+            }
+            Sample.FareTable -> {
+                for (y in 12..30 step 6) line(10, y, 32, y)
+                for (x in listOf(10, 23, 32)) line(x, 12, x, 30)
+            }
+            Sample.LuggageTag -> {
+                line(11, 13, 25, 13)
+                line(25, 13, 32, 21)
+                line(32, 21, 25, 29)
+                line(25, 29, 11, 29)
+                line(11, 29, 11, 13)
+                dot(25, 21, 2)
+            }
+            Sample.StationClock, Sample.Postmark -> {
+                drawCircle(pine, 11 * u, style = Stroke(2 * u))
+                if (item == Sample.StationClock) {
+                    line(21, 21, 21, 14)
+                    line(21, 21, 26, 24)
+                } else {
+                    drawCircle(pine, 7 * u, style = Stroke(2 * u))
+                    line(11, 21, 31, 21)
+                }
+            }
+            Sample.Wayfinding -> {
+                line(21, 11, 21, 32)
+                line(11, 15, 31, 15)
+                line(27, 11, 31, 15)
+                line(27, 19, 31, 15)
+                line(11, 24, 31, 24)
+                line(15, 20, 11, 24)
+                line(15, 28, 11, 24)
+            }
+            Sample.Semaphore -> {
+                line(16, 18, 16, 32)
+                line(16, 18, 30, 11)
+                line(11, 32, 21, 32)
+                dot(16, 18, 3)
+            }
+            Sample.Tide -> {
+                for (y in listOf(17, 25)) {
+                    line(10, y, 16, y - 3)
+                    line(16, y - 3, 26, y + 3)
+                    line(26, y + 3, 32, y)
+                }
+            }
+            Sample.Snowfall -> {
+                line(21, 10, 21, 32)
+                line(12, 15, 30, 27)
+                line(12, 27, 30, 15)
+                for (x in listOf(12, 30)) dot(x, 21, 1)
+            }
+            Sample.Crystal -> {
+                for (x in listOf(12, 21, 30)) {
+                    line(21, 9, x, 20)
+                    line(x, 20, 21, 33)
+                }
+                line(12, 20, 30, 20)
+            }
+            Sample.Transit -> {
+                for (x in listOf(13, 29)) {
+                    line(x, 12, x, 27)
+                    dot(x, 30, 2)
+                }
+                for (y in listOf(12, 21, 27)) line(13, y, 29, y)
+                line(21, 12, 21, 21)
+            }
+            Sample.Packing -> {
+                for (x in listOf(12, 30)) line(x, 15, x, 30)
+                for (y in listOf(15, 30)) line(12, y, 30, y)
+                line(18, 11, 24, 11)
+                for (x in listOf(18, 24)) line(x, 11, x, 30)
+            }
+            Sample.Beacon -> {
+                line(14, 32, 18, 15)
+                line(28, 32, 24, 15)
+                line(15, 32, 27, 32)
+                line(16, 24, 26, 24)
+                dot(21, 13, 4)
+                line(9, 13, 12, 13)
+                line(30, 13, 33, 13)
+            }
+            Sample.Contours -> {
+                for (r in listOf(5, 10)) drawCircle(pine, r * u, style = Stroke(2 * u))
+                dot(21, 21, 1)
+            }
+            Sample.Journey -> {
+                line(10, 29, 32, 13)
+                dot(10, 29, 3)
+                dot(21, 21, 3)
+                dot(32, 13, 3)
+            }
+            Sample.Chime -> {
+                line(15, 28, 15, 14)
+                line(15, 14, 29, 11)
+                line(29, 11, 29, 25)
+                dot(12, 28, 3)
+                dot(26, 25, 3)
+            }
+            Sample.Postcard -> {
+                for (x in listOf(10, 32)) line(x, 13, x, 29)
+                for (y in listOf(13, 29)) line(10, y, 32, y)
+                line(10, 27, 18, 19)
+                line(18, 19, 28, 29)
+                dot(26, 18, 2)
+            }
+            Sample.Charge -> {
+                for (x in listOf(10, 30)) line(x, 15, x, 27)
+                for (y in listOf(15, 27)) line(10, y, 30, y)
+                line(33, 19, 33, 23)
+                for (x in listOf(14, 18, 22)) line(x, 19, x, 23)
+            }
+            Sample.Planet -> {
+                drawCircle(pine, 10 * u, style = Stroke(2 * u))
+                line(14, 14, 22, 20)
+                line(22, 20, 16, 29)
+                dot(31, 10, 2)
+            }
             Sample.Signals -> listOf(4, 8, 5, 11, 3).forEachIndexed { n, h -> line(11 + n * 5, 21 - h, 11 + n * 5, 21 + h) }
             Sample.Board, Sample.Trail -> for (y in 14..28 step 7) {
                 dot(13, y, 2)

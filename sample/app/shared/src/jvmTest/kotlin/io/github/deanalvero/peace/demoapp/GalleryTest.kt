@@ -14,7 +14,7 @@ class GalleryTest {
             val file = "files/creators/${sample.name}.kt"
             val source = Res.readBytes(file).decodeToString()
             assertTrue(source.contains("fun "), file)
-            val document = CoreDocument.decode(sample.generate())
+            val document = sample.decode()
             assertEquals(344, document.width, sample.title)
             assertEquals(248, document.height, sample.title)
         }

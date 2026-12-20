@@ -52,6 +52,11 @@ internal class Creator {
         short(value)
     }
 
+    fun field(key: Int, value: Int) {
+        byte(key)
+        word(value)
+    }
+
     fun property(tag: Int, value: Int) {
         short(tag)
         short(4)
@@ -145,7 +150,22 @@ internal class Creator {
     fun bitmap(id: Int, x: Int = 0, y: Int = 0, w: Int = 344, h: Int = 248) =
         op(Rc.DrawBitmap, id, x.f, y.f, (x + w).f, (y + h).f, 0)
 
-    fun end() = byte(214)
+    fun line(x1: Int, y1: Int, x2: Int, y2: Int) = op(Rc.Line, x1.f, y1.f, x2.f, y2.f)
+
+    fun stroke(width: Int) = op(Rc.Paint, 4, 5, width.f, (1 shl 16) or 7, (1 shl 16) or 8)
+    fun solid() = op(Rc.Paint, 1, 8)
+
+    fun area(action: Int, label: String, x: Int, y: Int, w: Int, h: Int) {
+        val description = text(label)
+        op(Rc.ClickArea, action, description, x.f, y.f, (x + w).f, (y + h).f, description)
+    }
+
+    fun strings(id: Int, labels: List<String>) {
+        val ids = labels.map { text(it) }.toIntArray()
+        op(Rc.IdList, id, ids.size, *ids)
+    }
+
+    fun end() = byte(Rc.End)
     fun root(content: Creator.() -> Unit) {
         op(Rc.Root, 1)
         content()
@@ -206,67 +226,160 @@ internal object Rc {
     const val Header = 0
     const val Animation = 14
     const val Width = 16
+    const val ClipPath = 38
     const val ClipRect = 39
     const val Paint = 40
     const val Binary = 41
     const val Rect = 42
     const val DrawBitmap = 44
+    const val Shader = 45
     const val Circle = 46
+    const val Line = 47
     const val RoundRect = 51
+    const val Sector = 52
+    const val PathText = 53
     const val RoundedClip = 54
     const val Background = 55
     const val Oval = 56
+    const val CircleText = 57
     const val Padding = 58
     const val Click = 59
+    const val TextInput = 60
+    const val ClickArea = 64
     const val RootBehavior = 65
     const val Height = 67
     const val FloatData = 80
     const val FloatExpression = 81
+    const val MultiClick = 83
     const val Custom = 93
+    const val PropertyBundle = 95
+    const val PropertyLookup = 96
+    const val PropertyListener = 98
+    const val EventHandler = 100
     const val Bitmap = 101
     const val TextData = 102
     const val Description = 103
+    const val AddMesh = 104
+    const val DrawMesh = 105
+    const val Border = 107
+    const val Clip = 108
+    const val Mesh3D = 110
+    const val Camera = 111
+    const val Matrix3D = 112
+    const val Draw3D = 113
+    const val Paint3D = 114
+    const val Lights = 115
+    const val VectorExpression = 116
+    const val Surface3D = 117
+    const val Texture = 118
+    const val Primitive = 120
     const val Nested = 121
     const val MapVariable = 122
     const val PathData = 123
     const val DrawPath = 124
+    const val DrawTweenPath = 125
+    const val Scale = 126
     const val Translate = 127
     const val Rotate = 129
     const val Save = 130
     const val Restore = 131
     const val AnchoredText = 133
+    const val ColorExpression = 134
     const val TextFromFloat = 135
     const val TextMerge = 136
     const val Named = 137
+    const val Color = 138
+    const val DrawContent = 139
     const val IntData = 140
+    const val PlaySound = 141
+    const val Reference = 142
+    const val BooleanData = 143
+    const val IntegerExpression = 144
     const val DataMap = 145
+    const val IdList = 146
+    const val FloatList = 147
+    const val LongData = 148
+    const val DrawBitmapScaled = 149
+    const val ComponentValue = 150
+    const val TextLookup = 151
+    const val Arc = 152
+    const val TextLookupInt = 153
     const val MapLookup = 154
     const val MeasureText = 155
+    const val TextLength = 156
     const val TouchExpression = 157
+    const val PathTween = 158
+    const val PathCreate = 159
+    const val PathAppend = 160
+    const val Particles = 161
+    const val ParticleLoop = 163
     const val Call = 166
+    const val BitmapFont = 167
     const val Function = 168
+    const val Sound = 169
+    const val ImageAttribute = 171
+    const val TimeAttribute = 172
+    const val CanvasOperations = 173
+    const val ContentDrawing = 174
     const val CombinePath = 175
     const val FitBox = 176
     const val Haptic = 177
     const val Conditional = 178
+    const val Subtext = 182
+    const val AnchorBitmapText = 184
     const val MatrixExpression = 187
     const val MatrixVector = 188
     const val Offscreen = 190
+    const val IdLookup = 192
+    const val PathExpression = 193
+    const val ThemeColor = 196
+    const val DynamicList = 197
+    const val ListUpdate = 198
+    const val TextTransform = 199
     const val Root = 200
     const val Content = 201
     const val Box = 202
     const val Row = 203
     const val Column = 204
+    const val Canvas = 205
+    const val SoundExpression = 206
+    const val CanvasContent = 207
     const val Text = 208
+    const val Host = 209
     const val HostNamed = 210
+    const val Visibility = 211
     const val SetInt = 212
+    const val SetText = 213
+    const val End = 214
     const val Loop = 215
     const val HostMetadata = 216
     const val State = 217
+    const val SetIntExpression = 218
+    const val TouchDown = 219
+    const val TouchUp = 220
+    const val Offset = 221
+    const val SetFloat = 222
+    const val ZIndex = 223
+    const val Graphics = 224
+    const val TouchCancel = 225
     const val Scroll = 226
+    const val SetFloatExpression = 227
+    const val Marquee = 228
+    const val Ripple = 229
     const val CollapsibleRow = 230
+    const val WidthIn = 231
+    const val HeightIn = 232
     const val CollapsibleColumn = 233
+    const val Image = 234
     const val Priority = 235
+    const val RunActions = 236
+    const val Compute = 238
+    const val CoreText = 239
+    const val Flow = 240
+    const val TextStyle = 242
+    const val Constraints = 243
+    const val ForEach = 244
+    const val Include = 245
     const val Define = 246
     const val Expand = 247
     const val Semantics = 250

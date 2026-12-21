@@ -6,7 +6,6 @@ internal fun postcard() = document("A mountain postcard with an expandable image
     val image = 60
     val expanded = 61
     val toggle = 62
-    val available = 63
     val border = 64
     val pictureWidth = 65
     val pictureHeight = 66
@@ -34,12 +33,10 @@ internal fun postcard() = document("A mountain postcard with an expandable image
     number(70, pictureHeight, " px")
     op(Rc.TextMerge, caption, 68, 70)
     op(Rc.Color, border, ink)
-    op(Rc.BooleanData, expanded)
-    byte(1)
+    op(Rc.IntData, expanded, 1)
     bind(expanded, 4, "expanded")
     bind(caption, 0, "dimensions")
     op(Rc.IntegerExpression, toggle, 0b110, 3, 1, expanded, 0x10002)
-    expression(available, ref(expanded), 56.f, math(3), 112.f, math(1))
 
     root {
         container(Rc.Column, vertical = 2, gap = 10, modifiers = {
@@ -48,23 +45,30 @@ internal fun postcard() = document("A mountain postcard with an expandable image
             background(cream)
             padding(16, 12)
         }) {
-            container(Rc.CollapsibleColumn, gap = 6, modifiers = {
-                op(Rc.HeightIn, 0.f, ref(available))
-                op(Rc.WidthIn, 0.f, 296.f)
-                op(Rc.Clip)
-            }) {
-                op(Rc.Image, 80, -1, image, 5, 1.f)
+            container(Rc.State, state = expanded, modifiers = {
                 fill()
-                height(112)
-                corners(12)
-                end()
-                container(Rc.Row, 6, modifiers = {
-                    op(Rc.Priority, 1, 1.f)
-                    fill()
-                    height(38)
-                }) {
-                    label(text("Midnight sun"), 17, 700, ink)
-                    label(caption, 13, 500, ink, 3)
+                height(168)
+            }) {
+                repeat(2) { details ->
+                    container(Rc.CollapsibleColumn, gap = 6, modifiers = {
+                        op(Rc.HeightIn, 0.f, if (details == 1) 168.f else 112.f)
+                        op(Rc.WidthIn, 0.f, 296.f)
+                        op(Rc.Clip)
+                    }) {
+                        op(Rc.Image, 80 + details, -1, image, 5, 1.f)
+                        fill()
+                        height(112)
+                        corners(12)
+                        end()
+                        if (details == 1) container(Rc.Row, 6, modifiers = {
+                            op(Rc.Priority, 1, 1.f)
+                            fill()
+                            height(38)
+                        }) {
+                            label(text("Midnight sun"), 17, 700, ink)
+                            label(caption, 13, 500, ink, 3)
+                        }
+                    }
                 }
             }
             container(Rc.Box, modifiers = {

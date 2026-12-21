@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -103,6 +104,16 @@ private class BrushState(renderer: Renderer) {
 
 private class History {
     var reportedLimit = false
+    var initialized = false
+
+    fun prepare(renderer: Renderer, group: Group, size: Size): Frame {
+        val player = renderer.player
+        if (!initialized && !renderer.probe) {
+            initialized = true
+            player.activateCanvas(group)
+        }
+        return Frame(player.forCanvas(size.width, size.height))
+    }
     val conditions = mutableMapOf<Program, Pair<Float, Float>>()
     val impulses = mutableSetOf<Program>()
     val particles = mutableMapOf<ParticleSource, ParticleState>()
@@ -110,7 +121,7 @@ private class History {
 
 @Composable
 internal fun Renderer.Background(group: Group, modifier: Modifier) {
-    if (group.drawing.isEmpty()) return
+    if (group.drawing.isEmpty() && group.deferred.isEmpty()) return
     val measurer = rememberTextMeasurer()
     val history = remember(player, player.revision, group) { History() }
     if (!probe && group.drawing.any { it is DrawOp.Measure }) {
@@ -130,18 +141,24 @@ internal fun Renderer.Background(group: Group, modifier: Modifier) {
         contentDescription = descriptions.joinToString()
     }
     Canvas(accessible) {
-        val frame = Frame(player.forCanvas(size.width, size.height))
+        val frame = history.prepare(this@Background, group, size)
         Painter(this@Background, history, measurer).render(this, group.drawing, frame)
     }
 }
 
 @Composable
-internal fun Renderer.drawContentModifier(group: Group): Modifier {
+internal fun Renderer.drawContentModifier(group: Group, left: Int, top: Int): Modifier {
     val measurer = rememberTextMeasurer()
     val history = remember(player, player.revision, group) { History() }
     return Modifier.drawWithContent {
-        val frame = Frame(player.forCanvas(size.width, size.height))
-        Painter(this@drawContentModifier, history, measurer) { drawContent() }.render(this, group.drawing, frame)
+        val frame = history.prepare(this@drawContentModifier, group, size)
+        val x = left.toFloat()
+        val y = top.toFloat()
+        translate(-x, -y) {
+            Painter(this@drawContentModifier, history, measurer) {
+                translate(x, y) { this@drawWithContent.drawContent() }
+            }.render(this, group.drawing, frame)
+        }
     }
 }
 
@@ -190,7 +207,7 @@ private class Painter(
                     }
                     if (!active || nested != 0 || op.id in targets) continue
                     val target = values.value(op.id) as? ImageBitmap ?: continue
-                    val definition = values.scene.defaults[op.id] as? ImageSource ?: continue
+                    val definition = values.scene.definitions[op.id] as? ImageSource ?: continue
                     if (definition.rawType != -1) continue
                     targets += op.id
                     CanvasDrawScope().draw(
@@ -274,7 +291,7 @@ private class Painter(
                     is DrawOp.Bitmap -> {
                         val id = values.paintTarget(op.id)
                         if (id in targets) continue
-                        val mask = (values.scene.defaults[id] as? ImageSource)?.alphaOnly == true
+                        val mask = (values.scene.definitions[id] as? ImageSource)?.alphaOnly == true
                         val filter = if (mask && brush.filter == null) ColorFilter.tint(brush.color) else brush.filter
                         bitmap(op, id, values, brush.alpha, filter, brush.blend, brush.quality)
                     }

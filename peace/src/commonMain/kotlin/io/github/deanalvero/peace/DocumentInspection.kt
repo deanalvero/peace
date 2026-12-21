@@ -46,7 +46,7 @@ public fun CoreDocument.inspect(): DocumentInspection {
     }
     collect(scene.root, null)
     val capabilities = buildSet {
-        for (value in scene.defaults.values) when (value) {
+        for (value in scene.definitions.values) when (value) {
             is ImageSource -> when {
                 value.file -> add(PlayerCapability.FileImages)
                 value.url != null -> add(PlayerCapability.ExternalImages)

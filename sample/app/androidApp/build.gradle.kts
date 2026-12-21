@@ -14,6 +14,9 @@ dependencies {
     implementation(project(":sample:app:shared"))
 
     implementation(libs.androidx.activity.compose)
+    implementation("androidx.compose.remote:remote-core:1.0.0-alpha25")
+    implementation("androidx.compose.remote:remote-player-core:1.0.0-alpha25")
+    implementation("androidx.compose.remote:remote-player-compose:1.0.0-alpha25")
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
@@ -29,7 +32,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.deanalvero.peace.demoapp"
-        minSdk = libs.versions.android.minSdk.get().toInt()
+        minSdk = maxOf(29, libs.versions.android.minSdk.get().toInt())
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1
         versionName = "1.0"

@@ -54,10 +54,10 @@ internal class Playback(
     override val scene = document.scene
     val componentSizes = mutableStateMapOf<Int, IntSize>()
     val imageRequests by lazy {
-        scene.defaults.filterValues { it is ImageSource }.mapValues { MutableStateFlow(false) }
+        scene.definitions.filterValues { it is ImageSource }.mapValues { MutableStateFlow(false) }
     }
     private val pixels by lazy {
-        scene.defaults.mapNotNull { (id, entry) ->
+        scene.definitions.mapNotNull { (id, entry) ->
             (entry as? ImageSource)?.let { id to it.width * it.height }
         }.toMap().toMutableMap()
     }
@@ -75,6 +75,17 @@ internal class Playback(
         private set
 
     private val system = mutableStateMapOf<Int, Any>()
+    private val canvasData = mutableStateMapOf<Int, Any>()
+
+    fun activateCanvas(group: Group) {
+        if (group.deferred.isNotEmpty()) canvasData.putAll(group.deferred)
+    }
+
+    fun data(id: Int): Any? {
+        if (scene.defaults === scene.definitions) return scene.defaults[id]
+        return canvasData[id] ?: scene.defaults[id]
+    }
+
     private val animated = mutableStateMapOf<Int, State<Float>>()
     private val builtin = Array(36) { mutableStateOf<Any?>(null) }
 
@@ -130,6 +141,8 @@ internal class Playback(
         setTime(null)
         revision++
         overrides.clear()
+        for (id in canvasData.keys) system.remove(id)
+        canvasData.clear()
         properties.reset()
         for ((id, default) in scene.defaults) if (default is TouchSpec) publish(id, null)
     }
@@ -158,7 +171,7 @@ internal class Playback(
 
     override fun raw(id: Int): Any? = overrides[id] ?: animated[id]?.value
         ?: (if (id in 1..35) builtin[id].value else system[id]) ?: locals[id] ?: parent?.raw(id)
-        ?: scene.defaults[id].also { if (it is ImageSource) imageRequests[id]?.value = true }
+        ?: data(id).also { if (it is ImageSource) imageRequests[id]?.value = true }
 
     fun forCanvas(width: Float, height: Float): Variables {
         if (7 !in scene.systemIds && 8 !in scene.systemIds) return this

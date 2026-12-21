@@ -74,6 +74,7 @@ internal fun fares() = document("Fare calculator", layout = true) {
     text("USER:coach", 103)
     text("Standard total", 104)
     op(Rc.IntData, 105, 2)
+    bind(105, 4, "count")
     op(Rc.IntData, 106, 0)
     expression(107, ref(106), 200.f, math(3), 449.f, math(1), ref(105), math(3))
     number(110, 107, " NOK")

@@ -12,7 +12,8 @@ internal fun charge() = document("Charging a battery in twenty percent steps", l
     expression(less, ref(level), 20.f, math(2), 0.f, math(7))
     expression(more, ref(level), 20.f, math(1), 100.f, math(6))
     number(readout, level, "%")
-    expression(fillWidth, ref(7), ref(level), math(3), 100.f, math(4))
+    val gaugeWidth = 67
+    val gaugeHeight = 68
 
     fun step(label: String, target: Int) {
         container(Rc.Box, modifiers = {
@@ -22,10 +23,8 @@ internal fun charge() = document("Charging a battery in twenty percent steps", l
             background(ink)
             op(Rc.Ripple)
             click(text(label)) {
-                op(Rc.RunActions)
                 op(Rc.SetFloatExpression, level, target)
                 op(Rc.Haptic, 1)
-                end()
             }
         }) { label(text(label), 15, 700, cream) }
     }
@@ -51,8 +50,12 @@ internal fun charge() = document("Charging a battery in twenty percent steps", l
                     fill()
                     height(84)
                     op(Rc.ContentDrawing)
+                    op(Rc.CanvasOperations)
+                    op(Rc.ComponentValue, 0, -1, gaugeWidth)
+                    op(Rc.ComponentValue, 1, -1, gaugeHeight)
+                    expression(fillWidth, ref(gaugeWidth), ref(level), math(3), 100.f, math(4))
                     color(0xfffcaa4d)
-                    op(Rc.Rect, 0.f, 0.f, ref(fillWidth), ref(8))
+                    op(Rc.Rect, 0.f, 0.f, ref(fillWidth), ref(gaugeHeight))
                     op(Rc.DrawContent)
                     end()
                 }) { label(readout, 28, 700, ink, 3) }

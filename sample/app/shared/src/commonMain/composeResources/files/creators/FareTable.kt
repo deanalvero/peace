@@ -19,7 +19,6 @@ internal fun fareTable() = document("Direct trains from Oslo. Sort by station, t
         container(Rc.State, state = sort, modifiers = {
             fill()
             height(248)
-            background(cream)
             op(Rc.Animation, 0, 0.f, 1, 0.f, 1, 0, 1)
         }) {
             repeat(6) { order ->
@@ -32,6 +31,8 @@ internal fun fareTable() = document("Direct trains from Oslo. Sort by station, t
                 }
                 container(Rc.Column, 1, 4, modifiers = {
                     fill()
+                    height(248)
+                    background(cream)
                     padding(18, 10)
                 }) {
                     label(text("DIRECT FROM OSLO"), 12, 700, ink, 3)

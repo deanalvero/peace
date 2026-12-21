@@ -67,15 +67,25 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
     val activate = { dispatch(0) }
     var result = if (visible) base else base.clearAndSetSemantics {}.graphicsLayer { alpha = 0f }
     if (enabled) result = result.then(eventHandlers(group))
+    var attached = false
+    var leftPadding = 0
+    var topPadding = 0
     for (item in modifiers) {
         result = when (item) {
-            is Attribute.ContentDrawing -> result.then(drawContentModifier(item.group))
+            Attribute.ContentDrawing -> if (!attached && group.canvas != null) {
+                attached = true
+                result.then(drawContentModifier(group.canvas, leftPadding, topPadding))
+            } else result
             is Attribute.Compute -> result.then(computedBounds(item))
             Attribute.Ripple -> if (ripple == null) result else result.indication(ripple, LocalIndication.current)
             is Attribute.Size -> result.then(size(item))
             is Attribute.Bounds -> result.then(bounds(item))
             is Attribute.Padding -> {
                 val (left, top, right, bottom) = item.edges.map { dimension(it).coerceAtLeast(0.dp) }
+                if (!attached) with(density) {
+                    leftPadding += left.roundToPx()
+                    topPadding += top.roundToPx()
+                }
                 result.absolutePadding(left, top, right, bottom)
             }
             is Attribute.Offset -> result.absoluteOffset(dimension(item.x), dimension(item.y))
@@ -146,6 +156,9 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
                 else result.semantics(mergeDescendants = item.mode == 2, properties = properties)
             }
         }
+    }
+    if (!attached && group.canvas != null) {
+        result = result.then(drawContentModifier(group.canvas, leftPadding, topPadding))
     }
     return if (enabled) result.then(gestures(group, ripple.takeIf { clicks.isEmpty() })) else result
 }

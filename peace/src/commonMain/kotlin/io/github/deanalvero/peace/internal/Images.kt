@@ -87,8 +87,8 @@ private fun ImageSource.rawBitmap(width: Int, height: Int): ImageBitmap {
 @Composable
 internal fun Renderer.Images() {
     for ((id, request) in player.imageRequests) {
-        if (request.collectAsState().value) key(id) {
-            val source = player.scene.defaults.getValue(id) as ImageSource
+        if (request.collectAsState().value && player.data(id) is ImageSource) key(id) {
+            val source = player.scene.definitions.getValue(id) as ImageSource
             val size = if (source.componentSized) {
                 val owner = player.scene.bufferOwners[id] ?: 0
                 val component = player.int(owner).takeIf { it != 0 } ?: owner

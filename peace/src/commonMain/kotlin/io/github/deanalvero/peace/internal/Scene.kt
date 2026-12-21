@@ -45,6 +45,7 @@ internal data class Scene(
     val mappings: Map<Int, List<Mapping>> = emptyMap(),
     val bufferOwners: Map<Int, Int> = emptyMap(),
     val operations: Map<Int, Int> = emptyMap(),
+    val definitions: Map<Int, Any> = defaults,
 ) {
     val scrollDirections: Int by lazy {
         var directions = ((header.fields[32] as? Int ?: 0) or (behavior?.scroll ?: 0)) and 3
@@ -90,6 +91,10 @@ internal data class Group(
     val edits: List<ListEdit> = emptyList(),
     val effects: List<Action> = emptyList(),
     val contentIds: List<Int> = emptyList(),
+    val canvas: Group? = null,
+    val legacyCanvas: Group? = null,
+    val deferred: Map<Int, Any> = emptyMap(),
+    val bindings: List<Measurement> = emptyList(),
 )
 
 internal data class Node(
@@ -131,7 +136,7 @@ internal data class ClickArea(
 
 internal sealed interface Attribute {
     class Compute(val type: Int, val bounds: Int, val animate: Boolean, val program: Program) : Attribute
-    class ContentDrawing(val group: Group) : Attribute
+    data object ContentDrawing : Attribute
     data object Ripple : Attribute
     data class Size(val width: Boolean, val type: Int, val value: Scalar) : Attribute
     data class Bounds(val type: Int, val min: Scalar, val max: Scalar) : Attribute

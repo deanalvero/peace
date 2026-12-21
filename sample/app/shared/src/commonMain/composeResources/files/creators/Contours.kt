@@ -43,7 +43,7 @@ internal fun contours() = document("Zoom and rotate a contour map of a small isl
     op(Rc.PathExpression, island, 9, 0.f, 6.2831855f.f, 96.f,
         15, math(70), 3.f, math(3), math(18), 12.f, math(3), 76.f, math(1),
         math(70), 5.f, math(3), math(19), 9.f, math(3), math(1),
-        1, math(70),
+        2, 0.f, 0.f,
     )
     op(Rc.FloatList, rings, 5, 1.f, 0.8f.f, 0.6f.f, 0.4f.f, 0.2f.f)
 

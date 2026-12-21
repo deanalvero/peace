@@ -2,7 +2,7 @@ package io.github.deanalvero.peace.demoapp
 
 import io.github.deanalvero.peace.RemotePlayerState
 
-private val weeks = listOf(
+internal val weeks = listOf(
     floatArrayOf(48f, 64f, 56f, 72f, 88f, 96f, 68f),
     floatArrayOf(62f, 52f, 78f, 84f, 94f, 73f, 58f),
 )

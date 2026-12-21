@@ -38,6 +38,7 @@ internal fun packing() = document("Weigh three pieces of luggage before departur
                         op(Rc.Ripple)
                         click(text("Add or remove $name, $kg kg")) {
                             op(Rc.ListUpdate, weights, index.f, ref(next))
+                            op(Rc.Host, 9010 + index)
                         }
                     }) {
                         label(text(name), 14, 500, ink)

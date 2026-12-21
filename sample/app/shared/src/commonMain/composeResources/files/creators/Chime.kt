@@ -44,16 +44,26 @@ internal class ChimeHost(private val player: RemotePlayerState) : RemotePlayerHo
     }
 }
 
+private val notes = listOf("C" to 262, "E" to 330, "G" to 392)
+
+fun noteDescription(soundId: Int, bytes: Int): String? {
+    val index = soundId - 60
+    val frequency = notes.getOrNull(index)?.second ?: return null
+    val channel = listOf("left", "centre", "right")[index]
+    return "$frequency Hz   /   $channel   /   $bytes B"
+}
+
 internal fun chime() = document("Inspect three station chime requests without playing audio", layout = true) {
-    val notes = listOf("C" to 262, "E" to 330, "G" to 392)
     val readout = text("Choose a note")
     val prompt = text("STATION CHIME")
     val title = text("STATION CHIME")
     val pressed = text("KEY DOWN")
+    val inspect = text("inspectNote")
     bind(readout, 0, "request")
     bind(title, 0, "key")
     notes.forEachIndexed { index, (_, frequency) ->
         val id = 60 + index
+        op(Rc.IntData, 80 + index, id)
         op(Rc.Sound, id)
         data(tone(frequency))
         op(Rc.SoundExpression, id, (1 - index * 0.5f).f, (index * 0.5f).f, 1.f, 1, frequency.f)
@@ -87,6 +97,7 @@ internal fun chime() = document("Inspect three station chime requests without pl
                         op(Rc.Ripple)
                         click(text("Inspect $name at $frequency hertz")) {
                             op(Rc.PlaySound, 60 + index)
+                            op(Rc.HostNamed, inspect, 1, 80 + index)
                         }
                     }) {
                         label(text(name), 28, 700, ink)

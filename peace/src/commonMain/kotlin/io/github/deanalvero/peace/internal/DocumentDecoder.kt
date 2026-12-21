@@ -8,6 +8,18 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
     private val wire = Wire(bytes)
     private val header = wire.header()
     private val notices = mutableListOf<PlayerDiagnostic>()
+    private val warnedIds = mutableSetOf<Int>()
+    private val warnedOps = mutableSetOf<Op>()
+
+    private fun mutableId(id: Int, offset: Int = wire.position - 4): Int {
+        if (id !in 0 until 10_000 && warnedIds.add(id)) {
+            notices += PlayerDiagnostic(
+                DiagnosticKind.Limit, "AndroidX ignores state updates for ID $id outside 0–9999", offset, id,
+            )
+        }
+        return id
+    }
+
     private val wakes = mutableListOf<Scalar>()
     private val sounds = mutableMapOf<Int, SoundSettings>()
     private val templates = mutableMapOf<Int, Template>()
@@ -26,17 +38,19 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
 
     fun decode(): Scene {
         val root = group(0)
-        for (key in listOf(15, 17, 18, 23, 24, 25, 28, 29, 30, 33)) {
+        for (key in listOf(15, 17, 18, 23, 24, 25, 28, 29, 33)) {
             if (header.fields[key] != null && header.fields[key] != 0) {
                 notices += PlayerDiagnostic(DiagnosticKind.Unsupported, "Header feature $key uses player defaults", id = key)
             }
         }
         val owners = mutableMapOf<Int, Int>()
+        val deferred = mutableMapOf<Int, Any>()
         var remaining = 20_000
         fun validate(group: Group, owner: Int, depth: Int) {
             checkDepth(depth)
-            remaining -= group.drawing.size + group.children.size + group.areas.size + group.modifiers.size
+            remaining -= group.drawing.size + group.children.size + group.areas.size + group.modifiers.size + group.bindings.size + group.deferred.size
             if (remaining < 0) wire.fail("Expanded operation limit exceeded")
+            deferred.putAll(group.deferred)
             var targets = 0
             for (command in group.drawing) {
                 when (command) {
@@ -52,18 +66,23 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                 }
             }
             if (targets != 0) wire.fail("Unclosed offscreen target")
-            for (item in group.modifiers) if (item is Attribute.ContentDrawing) validate(item.group, owner, depth + 1)
+            for (value in group.bindings) {
+                measurements += if (owner == 0) value else value.copy(component = owner)
+            }
+            group.canvas?.let { validate(it, owner, depth + 1) }
+            group.legacyCanvas?.let { validate(it, owner, depth + 1) }
             for (child in group.children) validate(child.content, child.id, depth + 1)
         }
         validate(root, 0, 0)
-        for ((id, source) in defaults) {
+        val definitions = if (deferred.isEmpty()) defaults else defaults + deferred
+        for ((id, source) in definitions) {
             if (source is ImageSource && source.componentSized && source.componentId != 0) {
                 owners[id] = source.componentId
             }
         }
         return Scene(
             header, root, defaults, names, styles, description,
-            behavior, wire.systemIds, measurements, root.effects, notices, wakes, sounds, mappings, owners, wire.counts,
+            behavior, wire.systemIds, measurements, root.effects, notices, wakes, sounds, mappings, owners, wire.counts, definitions,
         )
     }
 
@@ -75,26 +94,35 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
         val op = wire.op()
         val profiles = header.profiles
         val family = profiles and 0x300
+        val androidX = family == 0x200
+        val experimental = header.api >= 7 && family != 0 && profiles and 1 != 0
         val allowed = when (op) {
             Op.ParticleCompare, Op.CoreText, Op.TextStyle, Op.AlignBy, Op.Subtext, Op.TextTransform, Op.MeasureBitmapText,
             Op.BitmapPath, Op.AnchorBitmapText, Op.DynamicList, Op.ListUpdate, Op.ThemeColor,
             Op.IdLookup, Op.MatrixPath, Op.PathExpression, Op.Wake, Op.Skip, Op.Offscreen ->
                 header.api >= 7 && family != 0
             Op.CircleText -> header.api >= 7 && allowTextOnCircle
-            Op.Shader -> header.api == 6 || family == 0x200
-            Op.Font -> header.api >= 7 && family == 0x200
+            Op.Shader -> header.api == 6 || androidX
+            Op.Font -> header.api >= 7 && androidX
             Op.PropertyBundle, Op.PropertyLookup, Op.PropertyListener, Op.EventHandler,
-            Op.Custom, Op.TextInput -> header.api >= 7 && family == 0x200 && profiles and 1 != 0
+            Op.Custom, Op.TextInput -> experimental && androidX
             Op.Mesh3D, Op.Camera, Op.Matrix3D, Op.Draw3D, Op.Paint3D, Op.Lights, Op.Surface3D, Op.Texture, Op.Primitive,
             Op.AddMesh, Op.DrawMesh, Op.MatrixMesh,
             Op.VectorExpression, Op.Constraints, Op.Nested, Op.Flow, Op.MultiClick, Op.PathClipModifier,
             Op.Compute, Op.Reference, Op.Include, Op.Define, Op.Expand, Op.Argument, Op.Block, Op.ForEach,
-            Op.Sound, Op.SoundExpression, Op.PlaySound, Op.Binary, Op.MapVariable -> header.api >= 7 && family != 0 && profiles and 1 != 0
+            Op.Sound, Op.SoundExpression, Op.PlaySound, Op.Binary, Op.MapVariable -> experimental
             Op.RootBehavior -> header.api == 6 || (family != 0 && profiles and 2 != 0)
             Op.Comment, Op.MatrixData, Op.MatrixExpression, Op.MatrixVector -> header.api >= 7
             else -> true
         }
-        if (!allowed) throw DocumentException(wire.position - 1, "$op outside declared profile")
+        if (!allowed) throw DocumentException(
+            wire.position - 1, "$op (${op.code}) outside declared profile 0x${profiles.toString(16)} for API ${header.api}",
+        )
+        if ((op == Op.CircleText || op == Op.PropertyListener) && warnedOps.add(op)) {
+            val message = if (op == Op.CircleText) "Circular text (57) requires a custom AndroidX operation registry"
+            else "AndroidX alpha25 cannot decode property listeners (98)"
+            notices += PlayerDiagnostic(DiagnosticKind.Message, message, wire.position - 1)
+        }
         return op
     }
 
@@ -162,8 +190,20 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
         val edits = mutableListOf<ListEdit>()
         val effects = mutableListOf<Action>()
         val contentIds = mutableListOf<Int>()
+        val bindings = mutableListOf<Measurement>()
+        var canvas: Group? = null
+        var legacyCanvas: Group? = null
+        fun attach(stream: Group, legacy: Boolean) {
+            if (legacy) {
+                if (legacyCanvas != null) fail("Duplicate canvas content")
+                legacyCanvas = stream
+            } else {
+                if (canvas != null) fail("Duplicate canvas operations")
+                canvas = stream
+            }
+        }
         fun include(inner: Group) {
-            expanded += inner.contentIds.size + inner.modifiers.size + inner.children.size + inner.drawing.size + inner.areas.size + inner.edits.size + inner.effects.size
+            expanded += inner.contentIds.size + inner.modifiers.size + inner.children.size + inner.drawing.size + inner.areas.size + inner.bindings.size + inner.edits.size + inner.effects.size
             if (expanded > 20_000) fail("Expanded operation limit exceeded")
             modifiers += inner.modifiers
             children += inner.children
@@ -172,6 +212,9 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
             edits += inner.edits
             effects += inner.effects
             contentIds += inner.contentIds
+            bindings += inner.bindings
+            inner.canvas?.let { attach(it, false) }
+            inner.legacyCanvas?.let { attach(it, true) }
         }
         fun runProgram(program: Program) {
             val body = program.body
@@ -245,7 +288,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                     val animate = boolean()
                     modifiers += Attribute.Compute(type, bounds, animate, program(Control.Once, depth + 1))
                 }
-                Op.ContentDrawing -> modifiers += Attribute.ContentDrawing(group(depth + 1))
+                Op.ContentDrawing -> modifiers += Attribute.ContentDrawing
                 Op.DrawContent -> drawing += DrawOp.Content
                 Op.Component -> {
                     int()
@@ -301,15 +344,33 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                 Op.Image, Op.Custom, Op.Nested, Op.TextInput, Op.State, Op.FitBox,
                 Op.CollapsibleRow, Op.CollapsibleColumn -> children += node(op, depth + 1)
 
-                Op.Content, Op.CanvasContent, Op.CanvasOperations -> {
-                    if (op != Op.CanvasOperations) contentIds += id()
+                Op.Content -> {
+                    contentIds += declare()
                     include(group(depth + 1))
                 }
+                Op.CanvasContent -> {
+                    contentIds += declare()
+                    val stream = group(depth + 1)
+                    modifiers += stream.modifiers.filterIsInstance<PropertyOp>()
+                    attach(stream, true)
+                }
+                Op.CanvasOperations -> {
+                    val stream = if (header.fields[30] == 0) {
+                        val program = program(Control.Once, depth + 1)
+                        program.body.copy(deferred = program.locals)
+                    } else group(depth + 1)
+                    if (stream.children.isNotEmpty() || stream.canvas != null || stream.legacyCanvas != null) {
+                        fail("Unexpected component in canvas operations")
+                    }
+                    modifiers += stream.modifiers.filterIsInstance<PropertyOp>()
+                    attach(stream, false)
+                }
+                Op.ComponentValue -> bindings += Measurement(count(int(), 7), id(), id())
                 Op.PropertyBundle, Op.PropertyLookup, Op.PropertyListener, Op.EventHandler ->
                     modifiers += property(op) { actions(depth + 1) }
                 Op.TouchDown, Op.TouchUp, Op.TouchCancel -> modifiers += Attribute.Touch(op, actions(depth + 1))
                 Op.TouchExpression -> {
-                    val id = id()
+                    val id = mutableId(id())
                     val spec = touch()
                     defaults[id] = spec
                     modifiers += Attribute.Drag(id, spec)
@@ -446,7 +507,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
             }
             if (modifiers.size > 96) fail("Too many modifiers on one component")
         }
-        Group(modifiers, children, drawing, areas, edits, effects, contentIds)
+        Group(modifiers, children, drawing, areas, edits, effects, contentIds, canvas, legacyCanvas, bindings = bindings)
     }
 
     private fun node(op: Op, depth: Int): Node = with(wire) {
@@ -467,6 +528,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
             }
             Op.TextInput -> {
                 val textId = id()
+                mutableId(textId)
                 val options = inputOptions()
                 Node(Layout.TextInput, id, group(depth), dataId = textId, input = options)
             }
@@ -566,7 +628,6 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
             Op.TextLookup, Op.TextLookupInt, Op.ImageAttribute -> defaults[declare()] = formula(op)
             Op.FloatList -> defaults[declare()] = FloatList(scalars(count(int(), 4096)))
             Op.IdList -> defaults[declare()] = IdList(List(count(int(), 4096)) { id() })
-            Op.ComponentValue -> measurements += Measurement(count(int(), 7), int(), int())
             Op.PathData -> {
                 val packed = int()
                 defaults[declaration(packed and 0xffffff)] = PathData(packed ushr 24, segments())
@@ -583,6 +644,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
             Op.BooleanData -> defaults[declare()] = if (boolean()) 1 else 0
             Op.Named -> {
                 val binding = Binding(id(), int())
+                if (binding.type == 0 || binding.type == 1 || binding.type == 4) mutableId(binding.id, position - 8)
                 val bindings = names.getOrPut(text()) { mutableListOf() }
                 if (bindings.size >= 256) fail("Too many bindings for one name")
                 bindings += binding
@@ -622,11 +684,11 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                     if (type !in -1..3) fail("Unsupported named action value type $type")
                     result += Action.Named(name, type, id())
                 }
-                Op.SetIntExpression -> result += Action.Evaluate(resolve(long().toInt()), resolve(long().toInt()), true)
-                Op.SetFloatExpression -> result += Action.Evaluate(id(), id(), false)
-                Op.SetText -> result += Action.SetText(id(), id())
-                Op.SetInt -> result += Action.SetInt(id(), int())
-                Op.SetFloat -> result += Action.SetFloat(id(), scalar())
+                Op.SetIntExpression -> result += Action.Evaluate(mutableId(resolve(long().toInt())), resolve(long().toInt()), true)
+                Op.SetFloatExpression -> result += Action.Evaluate(mutableId(id()), id(), false)
+                Op.SetText -> result += Action.SetText(mutableId(id()), id())
+                Op.SetInt -> result += Action.SetInt(mutableId(id()), int())
+                Op.SetFloat -> result += Action.SetFloat(mutableId(id()), scalar())
                 Op.RunActions -> result += actions(depth + 1)
                 else -> if (!data(op)) fail("Unexpected $op in click actions")
             }

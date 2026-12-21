@@ -29,7 +29,7 @@ internal enum class Sample(
     Packing("Packing list", "Dynamic lists and payloads", "Tap each piece to pack or remove it. Weigh luggage sends the weight of each piece to the app.", Color(0xfff8d7a3), ::packing),
     Beacon("Harbour beacon", "Light sensor and shader host", "Try three simulated light readings. The app maps a known shader to a Compose brush, so the beacon glows more in dim light.", Color(0xfff8d7a3), ::beacon),
     Contours("Island contours", "Transforms and path formulas", "Pinch or twist with two fingers, or use the controls. A loop draws five contours from one polar equation.", Color(0xffb9e1cc), ::contours),
-    Journey("Coastal route", "Vector expressions and canvas", "Advance a stop to move the train and recalculate time left. The track uses the measured width of a canvas inside the layout.", Color(0xffc1d7fc), ::journey),
+    Journey("Coastal route", "Measured canvas and expressions", "Advance a stop to move the train and recalculate time left. The track uses the measured width of a canvas inside the layout.", Color(0xffc1d7fc), ::journey),
     Chime("Station chime", "Sound requests and touch", "Hold a key, then release it to see the note, channel and WAV payload size. The example host is intentionally silent.", Color(0xffcbc8f2), ::chime),
     Postcard("Postcard", "Images and layout priorities", "Toggle details to change the available height. The lower-priority caption gives way to the image when space is tight.", Color(0xffffc7ad), ::postcard),
     Charge("Battery level", "Custom drawing and placement", "Add or drain charge. A draw modifier paints behind the percentage and a layout calculation moves the indicator.", Color(0xffc7e3ae), ::charge),
@@ -44,5 +44,4 @@ internal enum class Sample(
     Trail("Station guide", "Scrollable layouts", "Scroll inside the card to explore all eleven stations on the route.", Color(0xffc7e3ae), ::trail),
 }
 
-internal suspend fun Sample.decode(): CoreDocument =
-    CoreDocument.decode(generate(), allowTextOnCircle = this == Sample.Postmark)
+internal suspend fun Sample.decode(): CoreDocument = file().decode()

@@ -157,7 +157,8 @@ internal class BaselineFixture {
                 emit(107, 0, 0, 0, 0, 1.f, 1.f, 0, 0, 0, 1.f, 0)
                 emit(108)
                 emit(157, 98, 0, 0, 10.f, Float.NaN.toBits(), 0, 1, ref(13), 1 shl 16, 0)
-                block(174) { emit(139) }
+                emit(174)
+                block(173) { emit(139) }
                 emit(211, 64)
                 emit(221, 0, 0)
                 emit(223, 0)
@@ -178,7 +179,7 @@ internal class BaselineFixture {
                     block(202, 13, -1, 2, 2) {}
                     block(203, 14, -1, 1, 2, 0) {}
                     block(205, 15, -1) {
-                        block(207, 16) { block(173) { emit(124, 70) } }
+                        block(201, 24) { block(207, 16) { emit(124, 70) } }
                     }
                     block(208, 17, -1, 60, -1, 14.f, 0, 400.f, 1, 1, 3, 1) {}
                     block(217, 18, -1, 2, 2, 63) {}

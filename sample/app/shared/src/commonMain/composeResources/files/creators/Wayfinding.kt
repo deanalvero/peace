@@ -49,7 +49,7 @@ internal fun wayfinding() = document("Station facilities and scrolling service a
                     corners(14)
                     background(amber)
                     op(Rc.Ripple)
-                    click(text("Toggle day and night colours")) { op(Rc.Host, 1) }
+                    click(text("Toggle day and night colours")) { op(Rc.Host, 9001) }
                 }) { label(text("Day / Night"), 13, 700, ink) }
             }
             op(Rc.Flow, 80, -1, 1, 2, 7.f, 3, 3)

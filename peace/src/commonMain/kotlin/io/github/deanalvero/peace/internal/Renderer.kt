@@ -203,6 +203,10 @@ internal data class Renderer(
                 )
                 Box(box, contentAlignment = alignment) {
                     Background(group, Modifier.matchParentSize())
+                    group.legacyCanvas?.let { legacy ->
+                        Background(legacy, Modifier.matchParentSize())
+                        legacy.canvas?.let { Background(it, Modifier.matchParentSize()) }
+                    }
                     Children(group)
                 }
             }
@@ -332,7 +336,7 @@ internal data class Renderer(
             Image(
                 bitmap, contentDescription = null, modifier = modifier,
                 alpha = player.number(node.alpha, 1f).coerceIn(0f, 1f),
-                colorFilter = if ((player.scene.defaults[node.dataId] as? ImageSource)?.alphaOnly == true) {
+                colorFilter = if ((player.scene.definitions[node.dataId] as? ImageSource)?.alphaOnly == true) {
                     ColorFilter.tint(Color.Black)
                 } else null,
                 contentScale = when (node.scale) {

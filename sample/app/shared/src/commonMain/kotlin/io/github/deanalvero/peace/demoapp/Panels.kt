@@ -64,7 +64,7 @@ private object SampleImages : BitmapLoader {
 }
 
 @Composable
-private fun <T> Loaded(id: Any, read: suspend () -> T, content: @Composable (T) -> Unit) {
+internal fun <T> loadResult(id: Any, read: suspend () -> T): Result<T>? {
     val result by produceState<Result<T>?>(null, id) {
         value = try {
             Result.success(read())
@@ -74,7 +74,16 @@ private fun <T> Loaded(id: Any, read: suspend () -> T, content: @Composable (T) 
             Result.failure(failure)
         }
     }
-    val item = result
+    return result
+}
+
+@Composable
+private fun <T> Loaded(id: Any, read: suspend () -> T, content: @Composable (T) -> Unit) {
+    Loaded(loadResult(id, read), content)
+}
+
+@Composable
+internal fun <T> Loaded(item: Result<T>?, content: @Composable (T) -> Unit) {
     when {
         item == null -> Text("Loading…", Modifier.padding(18.dp))
         item.isFailure -> Text(item.exceptionOrNull()?.message ?: "Unable to load example", Modifier.padding(18.dp))
@@ -83,7 +92,7 @@ private fun <T> Loaded(id: Any, read: suspend () -> T, content: @Composable (T) 
 }
 
 @Composable
-internal fun PreviewPanel(item: GalleryItem) {
+internal fun PreviewPanel(item: GalleryItem, source: SampleFile? = null) {
     var debug by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     Column(
@@ -92,7 +101,7 @@ internal fun PreviewPanel(item: GalleryItem) {
     ) {
         Loaded(item, {
             when (item) {
-                is Sample -> item.decode()
+                is Sample -> source?.decode() ?: item.decode()
                 is ImportedDocument -> item.document
             }
         }) { document ->
@@ -102,15 +111,57 @@ internal fun PreviewPanel(item: GalleryItem) {
                 verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
                 key(revision) { PreviewCard(document, item, debug) }
-                HorizontalDivider(color = rule)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Show bounds", Modifier.weight(1f), fontWeight = FontWeight.Medium)
-                    Switch(debug, { debug = it }, Modifier.semantics { contentDescription = "Show bounds" })
-                    TextButton(onClick = { revision++ }, modifier = Modifier.padding(start = 12.dp)) { Text("Reset") }
-                }
+                PlayerControls(debug, { debug = it }, { revision++ })
+                if (item is Sample) ClientRequirements(item)
                 DocumentDetails(document)
             }
         }
+    }
+}
+
+@Composable
+private fun PlayerControls(debug: Boolean, showBounds: (Boolean) -> Unit, reset: () -> Unit) {
+    HorizontalDivider(color = rule)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text("Show bounds", Modifier.weight(1f), fontWeight = FontWeight.Medium)
+        Switch(debug, showBounds, Modifier.semantics { contentDescription = "Show bounds" })
+        TextButton(onClick = reset, modifier = Modifier.padding(start = 12.dp)) { Text("Reset") }
+    }
+}
+
+@Composable
+internal fun OfficialPanel(source: SampleFile, renderer: OfficialRenderer) {
+    var debug by remember(source) { mutableStateOf(false) }
+    var revision by remember(source) { mutableIntStateOf(0) }
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp, 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Column(
+            Modifier.widthIn(max = 344.dp).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
+        ) {
+            key(source, revision, debug) {
+                val card = Modifier.fitDocument(344, 248).clip(RoundedCornerShape(20.dp)).fillMaxSize()
+                val client = remember { ExampleClient(source.sample.integration) }
+                Loaded(source, { renderer.open(source.bytes, client, ::resolveSampleDocument) }) { render ->
+                    render(card, debug)
+                    client.status?.let { Text(it) }
+                }
+            }
+            Text("AndroidX Remote Compose 1.0.0-alpha25", style = MaterialTheme.typography.titleSmall)
+            ClientRequirements(source.sample, official = true)
+            PlayerControls(debug, { debug = it }, { revision++ })
+        }
+    }
+}
+
+@Composable
+private fun ClientRequirements(sample: Sample, official: Boolean = false) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Client integration", style = MaterialTheme.typography.titleSmall)
+        Text(sample.integration.requirement, style = MaterialTheme.typography.bodyMedium)
+        if (official) sample.integration.official?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
     }
 }
 
@@ -143,9 +194,7 @@ private fun DocumentDetails(document: CoreDocument) {
     }
 }
 
-private fun Modifier.fitDocument(document: CoreDocument): Modifier = layout { measurable, constraints ->
-    val width = document.width.takeIf { it > 0 } ?: 344
-    val height = document.height.takeIf { it > 0 } ?: 248
+private fun Modifier.fitDocument(width: Int, height: Int): Modifier = layout { measurable, constraints ->
     val w = width.dp.roundToPx().coerceIn(1, 8191)
     val h = height.dp.roundToPx().coerceIn(1, 8191)
     val scale = minOf(1f, constraints.maxWidth.toFloat() / w, 720.dp.toPx() / h)
@@ -167,7 +216,7 @@ private fun PreviewCard(document: CoreDocument, item: GalleryItem, debug: Boolea
     val playback = remember(item, player, haptics) {
         GalleryPlayback(item, player) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     }
-    val card = Modifier.fitDocument(document).then(
+    val card = Modifier.fitDocument(document.width.takeIf { it > 0 } ?: 344, document.height.takeIf { it > 0 } ?: 248).then(
         if (imported) Modifier.background(Color.White) else Modifier.clip(RoundedCornerShape(20.dp)),
     )
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

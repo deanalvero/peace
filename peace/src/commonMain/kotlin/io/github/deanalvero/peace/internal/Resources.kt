@@ -41,8 +41,8 @@ internal fun Renderer.Resources() {
             SideEffect { player.publish(id, reading) }
         }
     }
-    for ((id, data) in scene.defaults) {
-        when (data) {
+    for (id in scene.definitions.keys) {
+        when (val data = player.data(id)) {
             is ShaderSpec -> if (!trustedContent) LaunchedEffect(host, data) {
                 host.report(DiagnosticKind.Unsupported, "Shader disabled for untrusted content", id)
             }

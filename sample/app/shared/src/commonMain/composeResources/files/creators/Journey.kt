@@ -34,17 +34,9 @@ internal fun journey() = document("Step through the stops on a coastal railway",
     expression(minutes, 1.f, ref(progress), math(2), ref(duration), math(3), math(17))
     number(remaining, minutes, " min left")
     bind(remaining, 0, "remaining")
-    op(Rc.ComponentValue, 0, track, trackWidth)
-    op(Rc.VectorExpression, trainX)
-    byte(2)
-    byte(0)
-    val point = intArrayOf(
-        26.f, 66.f, math(100),
-        248.f, (-40).f, math(100),
-        ref(progress), math(3), math(1),
-    )
-    short(point.size)
-    point.forEach(::word)
+    val trackHeight = 77
+    expression(trainX, 26.f, 248.f, ref(progress), math(3), math(1))
+    expression(trainY, 66.f, 40.f, ref(progress), math(3), math(2))
 
     root {
         container(Rc.Column, vertical = 6, modifiers = {
@@ -62,10 +54,12 @@ internal fun journey() = document("Step through the stops on a coastal railway",
             height(92)
             corners(14)
             background(mint)
+            op(Rc.ComponentValue, 0, track, trackWidth)
+            op(Rc.ComponentValue, 1, track, trackHeight)
+            op(Rc.Content, 78)
             op(Rc.CanvasContent, 74)
             expression(75, ref(trackWidth), 300.f, math(4))
-            expression(76, ref(8), 92.f, math(4))
-            op(Rc.CanvasOperations)
+            expression(76, ref(trackHeight), 92.f, math(4))
             op(Rc.Scale, ref(75), ref(76), 0.f, 0.f)
             color(0xff598b7e)
             stroke(4)

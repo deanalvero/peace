@@ -28,8 +28,13 @@ internal val mint = 0xffd2ece0.toInt()
 internal class Creator {
     private var buffer = ByteArray(512)
     private var length = 0
-    private var nextText = 0x100100
+    private var nextText = 4000
     private var nextNode = 1000
+
+    private fun nodeId(): Int {
+        check(nextNode < 4000)
+        return nextNode++
+    }
 
     fun bytes() = buffer.copyOf(length)
 
@@ -76,6 +81,7 @@ internal class Creator {
     }
 
     fun text(value: String, id: Int = nextText++): Int {
+        require(id in 1..9999)
         op(Rc.TextData, id)
         data(value.encodeToByteArray())
         return id
@@ -182,11 +188,11 @@ internal class Creator {
         modifiers: Creator.() -> Unit = {},
         content: Creator.() -> Unit,
     ) {
-        op(kind, nextNode++, animation, horizontal, vertical)
+        op(kind, nodeId(), animation, horizontal, vertical)
         if (kind in listOf(Rc.Row, Rc.Column, Rc.CollapsibleRow, Rc.CollapsibleColumn)) word(gap.f)
         if (kind == Rc.State) word(state)
         modifiers()
-        op(Rc.Content, nextNode++)
+        op(Rc.Content, nodeId())
         content()
         end()
         end()
@@ -217,7 +223,7 @@ internal class Creator {
     }
 
     fun label(id: Int, size: Int, weight: Int, color: Int, family: Int = 1) {
-        op(Rc.Text, nextNode++, -1, id, color, size.f, 0, weight.f, family, 1, 3, 1)
+        op(Rc.Text, nodeId(), -1, id, color, size.f, 0, weight.f, family, 1, 3, 1)
         end()
     }
 }

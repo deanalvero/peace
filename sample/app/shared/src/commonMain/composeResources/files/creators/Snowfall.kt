@@ -48,7 +48,7 @@ internal fun snowfall() = document("Snowfall over a cabin under a mesh of northe
     )
     color(0xfaffffff)
     op(Rc.ParticleLoop, snow, 0, 2,
-        0,
+        1, ref(x),
         9, ref(y), ref(31), ref(radius), math(3), 18.f, math(3), math(1), 248.f, math(5),
     )
     op(Rc.Circle, ref(x), ref(y), ref(radius))

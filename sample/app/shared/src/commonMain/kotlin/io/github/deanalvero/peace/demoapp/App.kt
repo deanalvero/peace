@@ -3,6 +3,7 @@ package io.github.deanalvero.peace.demoapp
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +51,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,10 +83,12 @@ private val canvas = Color(0xfff6f8f5)
 @OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 @Preview
-fun App() {
+fun App(official: OfficialRenderer? = null) {
     MaterialTheme(colorScheme = lightColorScheme(primary = pine, onSurface = pine, surface = canvas)) {
         val gallery = viewModel { GalleryModel() }
         val pick = rememberRcPicker(gallery::open)
+        var exportFailed by remember { mutableStateOf(false) }
+        val export = rememberRcExporter { exportFailed = true }
         val list = rememberLazyListState()
         LaunchedEffect(gallery.imported) {
             if (gallery.imported != null) list.requestScrollToItem(0)
@@ -116,9 +121,17 @@ fun App() {
                 detailPane = {
                     AnimatedPane {
                         val item = gallery.selected
-                        key(item) { Detail(item, dual, gallery::showList) }
+                        key(item) { Detail(item, dual, gallery::showList, export, official) }
                     }
                 },
+            )
+        }
+        if (exportFailed) {
+            AlertDialog(
+                onDismissRequest = { exportFailed = false },
+                title = { Text("Couldn’t export document") },
+                text = { Text("The .rc file could not be saved. Try another location.") },
+                confirmButton = { TextButton(onClick = { exportFailed = false }) { Text("Close") } },
             )
         }
         gallery.error?.let { message ->
@@ -384,25 +397,59 @@ private fun Emblem(item: Sample) {
     }
 }
 
+private enum class ExampleTab { Preview, Official, Creator }
+
 @Composable
-private fun Detail(item: GalleryItem, wide: Boolean, back: () -> Unit) {
-    var creator by rememberSaveable { mutableStateOf(false) }
+internal fun Detail(
+    item: GalleryItem,
+    wide: Boolean,
+    back: () -> Unit,
+    export: (SampleFile) -> Unit,
+    official: OfficialRenderer?,
+) {
+    var selected by rememberSaveable { mutableStateOf(ExampleTab.Preview.name) }
+    val file = if (item is Sample) loadResult(item) { item.file() } else null
+    val tab = when {
+        item !is Sample -> ExampleTab.Preview
+        selected == ExampleTab.Creator.name -> ExampleTab.Creator
+        selected == ExampleTab.Official.name && official != null -> ExampleTab.Official
+        else -> ExampleTab.Preview
+    }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = if (wide) 32.dp else 16.dp)) {
-            if (wide) Spacer(Modifier.height(26.dp))
-            else TextButton(onClick = back) { Text("‹   Examples") }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (!wide) TextButton(onClick = back) { Text("‹   Examples") }
+                Spacer(Modifier.weight(1f).height(26.dp))
+                if (item is Sample) {
+                    val ready = file?.getOrNull()
+                    TextButton(enabled = ready != null, onClick = { ready?.let(export) }) { Text("Export .rc") }
+                }
+            }
             Text(
                 item.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text(item.feature, color = secondary)
-            Row(Modifier.selectableGroup().padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
-                Tab("Preview", !creator) { creator = false }
-                if (item is Sample) Tab("Creator", creator) { creator = true }
+            Row(
+                Modifier.selectableGroup().horizontalScroll(rememberScrollState()).padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Tab("Preview", tab == ExampleTab.Preview) { selected = ExampleTab.Preview.name }
+                if (item is Sample) {
+                    if (official != null) Tab("Official", tab == ExampleTab.Official) { selected = ExampleTab.Official.name }
+                    Tab("Creator", tab == ExampleTab.Creator) { selected = ExampleTab.Creator.name }
+                }
             }
         }
         HorizontalDivider(color = rule)
-        if (item is Sample && creator) CreatorPanel(item) else PreviewPanel(item)
+        when {
+            item is ImportedDocument -> PreviewPanel(item)
+            item is Sample && tab == ExampleTab.Creator -> CreatorPanel(item)
+            else -> Loaded(file) { source ->
+                if (tab == ExampleTab.Official && official != null) OfficialPanel(source, official)
+                else PreviewPanel(source.sample, source)
+            }
+        }
     }
 }
 

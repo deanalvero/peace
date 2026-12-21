@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -25,17 +26,30 @@ import io.github.deanalvero.peace.CustomContent
 import io.github.deanalvero.peace.RcResolver
 import io.github.deanalvero.peace.customComponents
 
-internal val fareDocuments = RcResolver { url ->
+internal fun resolveSampleDocument(url: String): ByteArray? =
     if (url == "sample:coach") coachDocument() else null
-}
+
+internal val fareDocuments = RcResolver(::resolveSampleDocument)
 
 private val travellers: CustomContent = { modifier, children ->
     val limit = (int(3) ?: 6).coerceIn(1, 20)
     val count = (int(1) ?: 1).coerceIn(1, limit)
     val tint = color(4) ?: Color.White
+    TravellerCounter(modifier, count, limit, tint, { returnInt(2, it) }) { children() }
+}
+
+@Composable
+fun TravellerCounter(
+    modifier: Modifier = Modifier.fillMaxSize(),
+    count: Int,
+    limit: Int,
+    tint: Color,
+    onChange: (Int) -> Unit,
+    children: @Composable () -> Unit = { Text("Travellers", color = Color(cream)) },
+) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { children() }
-        StepButton(false, count > 1, tint) { returnInt(2, count - 1) }
+        StepButton(false, count > 1, tint) { onChange(count - 1) }
         Text(
             text = count.toString(),
             modifier = Modifier.width(32.dp),
@@ -44,7 +58,7 @@ private val travellers: CustomContent = { modifier, children ->
             fontWeight = FontWeight.Bold,
             color = tint,
         )
-        StepButton(true, count < limit, tint) { returnInt(2, count + 1) }
+        StepButton(true, count < limit, tint) { onChange(count + 1) }
     }
 }
 

@@ -106,8 +106,8 @@ internal fun Wire.motion(length: Int): Motion {
 
 @Composable
 internal fun Playback.Animations() {
-    for ((id, formula) in scene.defaults) {
-        if (formula !is FloatFormula || formula.motion == null) continue
+    for ((id, formula) in scene.definitions) {
+        if (formula !is FloatFormula || formula.motion == null || data(id) !== formula) continue
         key(id) {
             val motion = formula.motion
             val target by remember(this, formula) { derivedStateOf { formula.evaluate(Values(this)) } }

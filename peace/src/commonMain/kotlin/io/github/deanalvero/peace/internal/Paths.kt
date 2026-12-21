@@ -48,19 +48,37 @@ internal fun Wire.pathFormula(): Formula {
     val stop = scalar()
     val count = scalar()
     val x = program(int())
-    val y = program(int())
-    return Formula { values ->
+    val polar = flags and 8 != 0
+    val y = if (polar) null else program(int())
+    val center = if (polar) {
+        val length = count(int(), 32)
+        if (length < 2) fail("A polar path requires a centre X and Y")
+        scalars(length)
+    } else null
+    return PathFormula(flags) { values ->
         val loop = flags and 1 != 0
         val samples = values.number(count).toInt().coerceIn(2, 4096)
         val low = values.number(start)
         val step = (values.number(stop) - low) / if (loop) samples else samples - 1
-        val points = List(samples) { index ->
+        val cx = center?.let { values.number(it[0]) } ?: 0f
+        val cy = center?.let { values.number(it[1]) } ?: 0f
+        List(samples) { index ->
             val t = low + index * step
             val a = x.evaluate(values, t)
-            val b = y.evaluate(values, t)
-            if (flags and 8 == 0) a to b else (a * cos(b)) to (a * sin(b))
+            if (y != null) a to y.evaluate(values, t) else (cx + a * cos(t)) to (cy + a * sin(t))
         }
-        Path().apply {
+    }
+}
+
+internal class PathFormula(
+    private val flags: Int,
+    val points: (Values) -> List<Pair<Float, Float>>,
+) : Formula {
+    override fun evaluate(values: Values): Path {
+        val points = points(values)
+        val samples = points.size
+        val loop = flags and 1 != 0
+        return Path().apply {
             if (flags ushr 24 and 3 == 1) fillType = PathFillType.EvenOdd
             moveTo(points.first().first, points.first().second)
             fun at(i: Int) = points[if (loop) i.mod(samples) else i.coerceIn(0, samples - 1)]
@@ -128,10 +146,10 @@ private fun Variables.resolvePath(id: Int, blend: Tween?, cache: MutableMap<Int,
         cache[id] = result
         return result
     }
-    val first = if (source is PathBlend) scene.defaults[source.first] else source
+    val first = if (source is PathBlend) raw(source.first) else source
     if (first !is PathData) return null
     val tween = blend ?: (source as? PathBlend)?.tween
-    val other = tween?.let { scene.defaults[paintTarget(it.second)] as? PathData }
+    val other = tween?.let { raw(paintTarget(it.second)) as? PathData }
     if (tween != null && other?.segments?.size != first.segments.size) return null
     val amount = tween?.let { number(it.fraction).coerceIn(0f, 1f) } ?: 0f
     val path = Path()

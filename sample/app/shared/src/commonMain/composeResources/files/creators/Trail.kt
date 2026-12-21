@@ -7,7 +7,7 @@ internal fun trail() = document("Scrollable stations from Oslo to Bergen", layou
             fill()
             height(248)
             background(ink)
-            op(Rc.Scroll, 0, ref(60), ref(61), ref(62))
+            op(Rc.Scroll, 0, 0.f, ref(61), ref(62))
             end()
             padding(18, 16)
         }) {

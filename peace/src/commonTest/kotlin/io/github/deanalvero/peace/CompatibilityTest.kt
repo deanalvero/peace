@@ -13,6 +13,7 @@ import io.github.deanalvero.peace.internal.ImageSource
 import io.github.deanalvero.peace.internal.Layout
 import io.github.deanalvero.peace.internal.Measurement
 import io.github.deanalvero.peace.internal.Node
+import io.github.deanalvero.peace.internal.PathFormula
 import io.github.deanalvero.peace.internal.Playback
 import io.github.deanalvero.peace.internal.PointerSlots
 import io.github.deanalvero.peace.internal.Scalar
@@ -49,6 +50,83 @@ class CompatibilityTest {
     private fun header(profile: Int = 0x201) = op(0, 0x048c0001, 2, 0, 1, 0x000e0004, profile)
     private fun document(bytes: ByteArray) = CoreDocument.decode(header() + bytes)
     private fun number(player: Playback, id: Int) = player.number(Scalar.reference(id))
+
+    @Test
+    fun polarEquationsUseTheSampleAngleAndTwoCentreCoordinates() {
+        val prefix = op(80, 61, 20f.toBits()) +
+            op(193, 60, 13, 0, 6.2831855f.toBits(), 4f.toBits(), 1, 10f.toBits())
+        val doc = document(prefix + words(2, ref(61), 30f.toBits()))
+        val points = (doc.scene.defaults[60] as PathFormula).points(Values(Playback(doc)))
+        val expected = listOf(30f to 30f, 20f to 40f, 10f to 30f, 20f to 20f)
+        assertEquals(expected.size, points.size)
+        expected.zip(points).forEach { (point, actual) ->
+            assertEquals(point.first, actual.first, 0.001f)
+            assertEquals(point.second, actual.second, 0.001f)
+        }
+        assertFailsWith<DocumentException> { document(prefix + words(1, 0)) }
+    }
+
+    @Test
+    fun drawingMarkerDoesNotConsumeSiblingModifiersOrComponentContent() {
+        val source = document(
+            op(202, 70, -1, 2, 2) + op(174) + op(108) + op(173) + op(150, 0, -1, 61) +
+                op(139) + op(214) + op(201, 71) + op(205, 72, -1) + op(201, 73) +
+                op(207, 74) + op(150, 1, 74, 62) + op(42, 0, 0, ref(61), ref(62)) +
+                op(214) + op(214) + op(214) + op(214) + op(214),
+        ).scene
+        val owner = source.root.children.single()
+        assertSame(Attribute.ContentDrawing, owner.content.modifiers.first())
+        assertTrue(owner.content.modifiers.last() is Attribute.Clip)
+        assertEquals(1, assertNotNull(owner.content.canvas).drawing.size)
+        val canvas = owner.content.children.single()
+        assertEquals(listOf(73, 74), canvas.content.contentIds)
+        assertTrue(canvas.content.drawing.isEmpty())
+        assertEquals(1, assertNotNull(canvas.content.legacyCanvas).drawing.size)
+        assertEquals(listOf(Measurement(0, 70, 61), Measurement(1, 72, 62)), source.measurements)
+        assertFailsWith<DocumentException> { document(op(173) + op(214) + op(173) + op(214)) }
+    }
+
+    @Test
+    fun canvasDataCanBeDeferredUntilPaint() {
+        val stream = op(173) + op(140, 60, 32) + op(214)
+        assertEquals(32, document(stream).scene.defaults[60])
+        val flags = op(0, 0x048c0001, 1, 0, 1, 0x001e0004, 0)
+        val doc = CoreDocument.decode(flags + stream)
+        val player = Playback(doc)
+        assertEquals(0, player.int(60))
+        player.activateCanvas(assertNotNull(doc.scene.root.canvas))
+        assertEquals(32, player.int(60))
+        player.clear()
+        assertEquals(0, player.int(60))
+        val image = op(101, 65, 0, 1 shl 16) + text("https://example.org/a.png")
+        val report = CoreDocument.preflight(flags + op(173) + image + op(214))
+        assertEquals(setOf(PlayerCapability.ExternalImages), report.missing)
+    }
+
+    @Test
+    fun canvasPropertyLookupsUseTheirLayoutOwner() {
+        val doc = document(
+            op(202, 70, -1, 2, 2) + op(95, 0, 64, -1, 1, 7, 3) +
+                op(173) + op(96, 0, 61, -1, 7, 0) + op(214) + op(214),
+        )
+        val player = Playback(doc)
+        assertEquals(3, player.int(61))
+        player.properties.update(70, 7, 5)
+        assertEquals(5, player.int(61))
+    }
+
+    @Test
+    fun diagnosticsIdentifyProfileAndMutableTargetsWithoutRejectingCollections() {
+        val report = CoreDocument.preflight(header(0x301) + op(100))
+        val detail = report.diagnostics.single().message
+        assertTrue("0x301" in detail && "100" in detail && "API 8" in detail)
+        val notes = document(
+            op(137, 10000, 0) + text("USER:name") + op(137, 0x200040, 6) + text("USER:weights") +
+                op(59) + op(213, 10000, 60) + op(212, 9999, 1) + op(214),
+        ).scene.notices
+        assertEquals(10000, notes.single().id)
+        assertEquals(26, notes.single().offset)
+    }
 
     @Test
     fun preflightReportsProfileErrorsOffsetsAndResources() {

@@ -31,7 +31,7 @@ private val dynamic = Base64.decode(
         "AAtAoAAAQSAAAEEgAAAAAAAA/4AAD/+AABAoAAAADAAAAAsAAgAC/wAAAAAAADoAAAACAAAAAD+A" +
         "AAAAAAAAAAAAAP+AADNCIAAAAAAAAHwAAAA9g2UAAAA+AAAAAgAAAAEAAABEiVBORw0KGgoAAAAN" +
         "SUhEUgAAAAIAAAABCAYAAAD0In+KAAAAC0lEQVR4XmNggAIAAAkAAYcYZjUAAAAASUVORK5CYIIs" +
-        "AAAAPgAAAAAAAAAAQkgAAEHIAAAAAAAA",
+        "AAAAPgAAAAAAAAAAQkgAAEHIAAAAAAAA"
 )
 
 private fun words(vararg data: Int) = ByteArray(4 * data.size) { index ->
@@ -40,7 +40,7 @@ private fun words(vararg data: Int) = ByteArray(4 * data.size) { index ->
 
 private fun op(code: Int) = Scalar.reference(0x310000 + code).bits
 private fun document(vararg ops: ByteArray) = CoreDocument.decode(
-    ops.fold(dynamic.copyOf(29)) { bytes, next -> bytes + next },
+    ops.fold(dynamic.copyOf(29)) { bytes, next -> bytes + next }
 )
 
 private fun expression(id: Int, vararg tokens: Int) =
@@ -73,7 +73,7 @@ class DynamicPlayerTest {
         assertTrue((color and 255) in 185..187)
         player.dispatch(
             listOf(Action.Evaluate(56, 57, true), Action.Evaluate(50, 51, false)),
-            Callbacks({ _, _ -> }, { _, _, _ -> }),
+            Callbacks({ _, _ -> }, { _, _, _ -> })
         )
         assertEquals(42, player.int(56))
         assertEquals(40f, player.value(51))
@@ -131,7 +131,7 @@ class DynamicPlayerTest {
             expression(50, Scalar.reference(51).bits),
             expression(51, Scalar.reference(50).bits),
             expression(52, 1f.toBits(), 0, op(4)),
-            byteArrayOf(144.toByte()) + words(53, 4, 3, 8, 0, 0x10004),
+            byteArrayOf(144.toByte()) + words(53, 4, 3, 8, 0, 0x10004)
         ))
         assertEquals(0f, player.value(50))
         assertEquals(0f, player.value(52))
@@ -144,7 +144,7 @@ class DynamicPlayerTest {
         val player = Playback(document(
             byteArrayOf(147.toByte()) + words(list, 3, 1f.toBits(), 3f.toBits(), 5f.toBits()),
             expression(52, Scalar.reference(list).bits, op(36), op(46), op(3)),
-            expression(53, Scalar.reference(list).bits, 1f.toBits(), op(32)),
+            expression(53, Scalar.reference(list).bits, 1f.toBits(), op(32))
         ))
         assertEquals(9f, player.value(52))
         assertEquals(3f, player.value(53))
@@ -166,7 +166,7 @@ class DynamicPlayerTest {
         val player = Playback(CoreDocument.decode(
             header + byteArrayOf(102) + words(40, 6) + "abcdef".encodeToByteArray() +
             byteArrayOf(182.toByte()) + words(41, 40, 2f.toBits(), 3f.toBits()) +
-            byteArrayOf(199.toByte()) + words(42, 41, 1f.toBits(), (-1f).toBits(), 2),
+            byteArrayOf(199.toByte()) + words(42, 41, 1f.toBits(), (-1f).toBits(), 2)
         ))
         assertEquals("cde", player.text(41))
         assertEquals("DE", player.text(42))
@@ -177,7 +177,7 @@ class DynamicPlayerTest {
         val player = Playback(document(
             byteArrayOf(219.toByte(), 212.toByte()) + words(55, 2) + byteArrayOf(214.toByte()),
             byteArrayOf(220.toByte(), 212.toByte()) + words(55, 4) + byteArrayOf(214.toByte()),
-            byteArrayOf(225.toByte(), 212.toByte()) + words(55, 6) + byteArrayOf(214.toByte()),
+            byteArrayOf(225.toByte(), 212.toByte()) + words(55, 6) + byteArrayOf(214.toByte())
         ))
         val handlers = player.scene.root.modifiers.filterIsInstance<Attribute.Touch>()
         assertEquals(listOf(Op.TouchDown, Op.TouchUp, Op.TouchCancel), handlers.map { it.event })

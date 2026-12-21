@@ -105,7 +105,7 @@ internal data class Renderer(
     val repeats: Int = 1,
     val transition: ElementTransition? = null,
     val inheritedAnimation: Attribute.Animation? = null,
-    val featureOverride: RcPlayerFeatureSet? = null,
+    val featureOverride: RcPlayerFeatureSet? = null
 ) {
     val features: RcPlayerFeatureSet get() = featureOverride ?: player.defaultFeatures
 
@@ -222,7 +222,7 @@ internal data class Renderer(
                 val box = if (node.layout == Layout.Root) modifier.fillMaxSize() else modifier
                 val alignment = BiasAbsoluteAlignment(
                     bias(node.horizontal, end = 3),
-                    bias(node.vertical, end = 5),
+                    bias(node.vertical, end = 5)
                 )
                 Box(box, contentAlignment = alignment) {
                     Background(group, Modifier.matchParentSize())
@@ -236,7 +236,7 @@ internal data class Renderer(
             Layout.Row -> Row(
                 modifier = modifier,
                 horizontalArrangement = rowArrangement(node.horizontal, gap),
-                verticalAlignment = vertical(node.vertical),
+                verticalAlignment = vertical(node.vertical)
             ) {
                 Children(group) { rowModifier(it) }
             }
@@ -246,14 +246,14 @@ internal data class Renderer(
                 verticalArrangement = columnArrangement(node.vertical, 0.dp),
                 itemVerticalAlignment = vertical(node.vertical),
                 maxItemsInEachRow = node.maxItems,
-                maxLines = node.maxLines,
+                maxLines = node.maxLines
             ) {
                 Children(group) { rowModifier(it) }
             }
             Layout.Column -> Column(
                 modifier = modifier,
                 verticalArrangement = columnArrangement(node.vertical, gap),
-                horizontalAlignment = horizontal(node.horizontal),
+                horizontalAlignment = horizontal(node.horizontal)
             ) {
                 Children(group) {
                     val weight = weight(it, width = false)
@@ -314,7 +314,7 @@ internal data class Renderer(
         val bounds = if (constraints.hasBoundedWidth && constraints.hasBoundedHeight) constraints else {
             constraints.copy(
                 maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, 8191),
-                maxHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else maxOf(constraints.minHeight, 8191),
+                maxHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else maxOf(constraints.minHeight, 8191)
             )
         }
         val child = measurable.measure(bounds)
@@ -331,7 +331,7 @@ internal data class Renderer(
             bounds.semantics { if (label != null) contentDescription = label }
                 .clickable(role = Role.Button) {
                     callbacks.value.id(area.id, player.text(area.metadata))
-                },
+                }
         )
     }
 
@@ -404,7 +404,7 @@ internal data class Renderer(
                     5 -> ContentScale.Crop
                     6 -> ContentScale.FillBounds
                     else -> ContentScale.Fit
-                },
+                }
             )
         }
     }

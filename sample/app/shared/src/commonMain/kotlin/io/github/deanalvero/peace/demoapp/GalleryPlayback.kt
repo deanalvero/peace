@@ -12,7 +12,7 @@ import io.github.deanalvero.peace.StateUpdater
 internal class GalleryPlayback(
     private val item: GalleryItem,
     val player: RemotePlayerState,
-    haptic: () -> Unit,
+    haptic: () -> Unit
 ) {
     var night by mutableStateOf<Boolean?>(if (item == Sample.Wayfinding) false else null)
         private set

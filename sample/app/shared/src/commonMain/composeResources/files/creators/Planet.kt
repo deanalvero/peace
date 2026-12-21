@@ -30,7 +30,7 @@ internal fun planet() = document("A rotating ocean planet and a small moon") {
     op(Rc.Surface3D, globe, 2, 0, 3, 0.76f.f, 33.f, 17.f, 0, 0, 0)
     op(Rc.Primitive, moon, 0, 16.f, 0, 1, 4, 0.14f.f, 1.03f.f, 0.47f.f, 0.f)
     op(Rc.Camera, 1, 6, (-1.387f).f, 1.387f.f, (-1).f, 1.f, 0.f, 10.f,
-        9, 0.f, 0.f, 4.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        9, 0.f, 0.f, 4.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f
     )
     paper(0xff111f38)
     color(0xff92b0c6)

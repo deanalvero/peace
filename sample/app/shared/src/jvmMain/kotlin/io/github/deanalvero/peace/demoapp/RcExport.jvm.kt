@@ -28,7 +28,7 @@ private fun destination(name: String): File? {
     val file = chooser.selectedFile.withRcExtension()
     if (file.exists()) {
         val answer = JOptionPane.showConfirmDialog(
-            null, "Replace ${file.name}?", "Export .rc", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE,
+            null, "Replace ${file.name}?", "Export .rc", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE
         )
         if (answer != JOptionPane.YES_OPTION) return null
     }

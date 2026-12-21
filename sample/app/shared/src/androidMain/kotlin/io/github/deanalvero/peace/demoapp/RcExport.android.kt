@@ -24,7 +24,7 @@ internal actual fun rememberRcExporter(onFailure: () -> Unit): (SampleFile) -> U
     var pending by rememberSaveable { mutableStateOf<String?>(null) }
     var source by remember { mutableStateOf<SampleFile?>(null) }
     val launcher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/octet-stream"),
+        ActivityResultContracts.CreateDocument("application/octet-stream")
     ) { uri ->
         val name = pending
         val file = source

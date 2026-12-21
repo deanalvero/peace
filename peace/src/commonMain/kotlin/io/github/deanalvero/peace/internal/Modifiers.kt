@@ -68,7 +68,7 @@ internal fun Renderer.attributes(
     group: Group,
     visible: Boolean,
     custom: Boolean = false,
-    delegatesClick: Boolean = false,
+    delegatesClick: Boolean = false
 ): Modifier {
     val modifiers = group.modifiers
     val enabled = !probe && interactive && visible && modifiers.none { it is Attribute.Semantics && !it.enabled }
@@ -116,13 +116,13 @@ internal fun Renderer.attributes(
                 repeatDelayMillis = item.repeat,
                 initialDelayMillis = item.initial,
                 spacing = MarqueeSpacing(dimension(item.spacing).coerceAtLeast(0.dp)),
-                velocity = item.velocity.dp,
+                velocity = item.velocity.dp
             )
             is Attribute.PathClip -> result.clip(object : Shape {
                 override fun createOutline(
                     size: androidx.compose.ui.geometry.Size,
                     layoutDirection: androidx.compose.ui.unit.LayoutDirection,
-                    density: androidx.compose.ui.unit.Density,
+                    density: androidx.compose.ui.unit.Density
                 ): Outline = Outline.Generic(player.path(item.id) ?: androidx.compose.ui.graphics.Path())
             })
             is Attribute.Graphics -> result.then(layer(item))
@@ -158,7 +158,7 @@ internal fun Renderer.attributes(
                     role = roleOf(semantics?.role) ?: Role.Button,
                     onLongClick = if (clicks.any { it.trigger == 1 }) ({ dispatch(1) }) else null,
                     onDoubleClick = if (clicks.any { it.trigger == 2 }) ({ dispatch(2) }) else null,
-                    onClick = activate,
+                    onClick = activate
                 )
             } else result
             is Attribute.Semantics -> if (probe) result else {

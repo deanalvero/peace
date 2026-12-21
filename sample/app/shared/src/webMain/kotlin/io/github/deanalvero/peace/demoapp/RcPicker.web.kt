@@ -28,7 +28,7 @@ private fun pickDocument(limit: Int, selected: (String, Int, String) -> Unit): U
         };
         input.click();
     }
-    """,
+    """
 )
 
 @Composable

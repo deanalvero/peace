@@ -99,13 +99,13 @@ fun App(official: OfficialRenderer? = null) {
         val value = calculateThreePaneScaffoldValue(
             maxHorizontalPartitions = directive.maxHorizontalPartitions,
             adaptStrategies = ListDetailPaneScaffoldDefaults.adaptStrategies(),
-            currentDestination = ThreePaneScaffoldDestinationItem<Nothing>(destination),
+            currentDestination = ThreePaneScaffoldDestinationItem<Nothing>(destination)
         )
         if (LocalNavigationEventDispatcherOwner.current != null) {
             NavigationBackHandler(
                 state = rememberNavigationEventState(NavigationEventInfo.None),
                 isBackEnabled = !dual && gallery.showingDetail,
-                onBackCompleted = gallery::showList,
+                onBackCompleted = gallery::showList
             )
         }
         Surface(Modifier.fillMaxSize()) {
@@ -123,7 +123,7 @@ fun App(official: OfficialRenderer? = null) {
                         val item = gallery.selected
                         key(item) { Detail(item, dual, gallery::showList, export, official) }
                     }
-                },
+                }
             )
         }
         if (exportFailed) {
@@ -131,7 +131,7 @@ fun App(official: OfficialRenderer? = null) {
                 onDismissRequest = { exportFailed = false },
                 title = { Text("Couldn’t export document") },
                 text = { Text("The .rc file could not be saved. Try another location.") },
-                confirmButton = { TextButton(onClick = { exportFailed = false }) { Text("Close") } },
+                confirmButton = { TextButton(onClick = { exportFailed = false }) { Text("Close") } }
             )
         }
         gallery.error?.let { message ->
@@ -139,7 +139,7 @@ fun App(official: OfficialRenderer? = null) {
                 onDismissRequest = gallery::dismissError,
                 title = { Text("Couldn’t import document") },
                 text = { Text(message) },
-                confirmButton = { TextButton(onClick = gallery::dismissError) { Text("Close") } },
+                confirmButton = { TextButton(onClick = gallery::dismissError) { Text("Close") } }
             )
         }
     }
@@ -163,7 +163,7 @@ private fun Catalogue(list: LazyListState, gallery: GalleryModel, dual: Boolean,
             onClick = pick,
             enabled = !gallery.importing,
             modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 16.dp),
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(12.dp)
         ) {
             Text(if (gallery.importing) "Opening…" else "Import .rc")
         }
@@ -171,7 +171,7 @@ private fun Catalogue(list: LazyListState, gallery: GalleryModel, dual: Boolean,
         LazyColumn(
             state = list,
             contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 20.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             gallery.imported?.let { document ->
                 item(key = "import") {
@@ -180,11 +180,11 @@ private fun Catalogue(list: LazyListState, gallery: GalleryModel, dual: Boolean,
                         Modifier.fillMaxWidth().padding(top = 8.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (active) pine else canvas)
-                            .clickable(role = Role.Button) { gallery.show(document) }.padding(14.dp),
+                            .clickable(role = Role.Button) { gallery.show(document) }.padding(14.dp)
                     ) {
                         Text(
                             document.title, color = if (active) Color.White else pine, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
                         Text(document.feature, color = if (active) Color(mint) else secondary, fontSize = 13.sp)
                     }
@@ -194,7 +194,7 @@ private fun Catalogue(list: LazyListState, gallery: GalleryModel, dual: Boolean,
                 Text(
                     "EXAMPLES   /   ${Sample.entries.size}",
                     Modifier.padding(start = 10.dp, top = 16.dp, bottom = 4.dp),
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = secondary, letterSpacing = 1.5.sp,
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = secondary, letterSpacing = 1.5.sp
                 )
             }
             items(Sample.entries, key = { it.name }) { item ->
@@ -204,7 +204,7 @@ private fun Catalogue(list: LazyListState, gallery: GalleryModel, dual: Boolean,
                         .background(if (active) pine else Color.Transparent)
                         .clickable(role = Role.Button) { gallery.show(item) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Emblem(item)
                     Column(Modifier.weight(1f)) {
@@ -405,7 +405,7 @@ internal fun Detail(
     wide: Boolean,
     back: () -> Unit,
     export: (SampleFile) -> Unit,
-    official: OfficialRenderer?,
+    official: OfficialRenderer?
 ) {
     var selected by rememberSaveable { mutableStateOf(ExampleTab.Preview.name) }
     val file = if (item is Sample) loadResult(item) { item.file() } else null
@@ -427,12 +427,12 @@ internal fun Detail(
             }
             Text(
                 item.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Text(item.feature, color = secondary)
             Row(
                 Modifier.selectableGroup().horizontalScroll(rememberScrollState()).padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Tab("Preview", tab == ExampleTab.Preview) { selected = ExampleTab.Preview.name }
                 if (item is Sample) {
@@ -457,7 +457,7 @@ internal fun Detail(
 private fun Tab(title: String, selected: Boolean, select: () -> Unit) {
     Box(
         Modifier.width(86.dp).height(48.dp).selectable(selected, role = Role.Tab, onClick = select),
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.Center
     ) {
         Text(title, fontWeight = FontWeight.SemiBold, color = if (selected) pine else secondary)
         if (selected) Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp).background(pine))

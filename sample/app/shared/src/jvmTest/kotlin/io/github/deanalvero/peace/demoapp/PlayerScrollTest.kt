@@ -54,7 +54,7 @@ class PlayerScrollTest {
             RemoteDocumentPlayer(
                 state, Modifier,
                 documentWidth = if (horizontal) viewport.intValue else 100,
-                documentHeight = if (horizontal) 100 else viewport.intValue,
+                documentHeight = if (horizontal) 100 else viewport.intValue
             )
         }
         var time = 0L

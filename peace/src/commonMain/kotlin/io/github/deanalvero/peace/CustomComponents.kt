@@ -24,7 +24,7 @@ public class CustomComponentScope internal constructor(
     public val isMeasureProbe: Boolean = false,
     private val visible: Boolean = true,
     private val handlesClick: Boolean = false,
-    private val childContent: @Composable (Node, Modifier) -> Unit = { _, _ -> },
+    private val childContent: @Composable (Node, Modifier) -> Unit = { _, _ -> }
 ) : CustomPropertyReader {
     public val componentId: Int get() = node.id
     public val childCount: Int get() = node.content.children.size

@@ -72,7 +72,7 @@ class CompatibilityTest {
             op(202, 70, -1, 2, 2) + op(174) + op(108) + op(173) + op(150, 0, -1, 61) +
                 op(139) + op(214) + op(201, 71) + op(205, 72, -1) + op(201, 73) +
                 op(207, 74) + op(150, 1, 74, 62) + op(42, 0, 0, ref(61), ref(62)) +
-                op(214) + op(214) + op(214) + op(214) + op(214),
+                op(214) + op(214) + op(214) + op(214) + op(214)
         ).scene
         val owner = source.root.children.single()
         assertSame(Attribute.ContentDrawing, owner.content.modifiers.first())
@@ -107,7 +107,7 @@ class CompatibilityTest {
     fun canvasPropertyLookupsUseTheirLayoutOwner() {
         val doc = document(
             op(202, 70, -1, 2, 2) + op(95, 0, 64, -1, 1, 7, 3) +
-                op(173) + op(96, 0, 61, -1, 7, 0) + op(214) + op(214),
+                op(173) + op(96, 0, 61, -1, 7, 0) + op(214) + op(214)
         )
         val player = Playback(doc)
         assertEquals(3, player.int(61))
@@ -122,7 +122,7 @@ class CompatibilityTest {
         assertTrue("0x301" in detail && "100" in detail && "API 8" in detail)
         val notes = document(
             op(137, 10000, 0) + text("USER:name") + op(137, 0x200040, 6) + text("USER:weights") +
-                op(59) + op(213, 10000, 60) + op(212, 9999, 1) + op(214),
+                op(59) + op(213, 10000, 60) + op(212, 9999, 1) + op(214)
         ).scene.notices
         assertEquals(10000, notes.single().id)
         assertEquals(26, notes.single().offset)
@@ -153,7 +153,7 @@ class CompatibilityTest {
         val source = document(
             op(140, 52, 2) + op(137, 52, 4) + text("USER:count") +
                 op(80, 53, 1f.toBits()) + op(137, 53, 1) + text("USER:ratio") +
-                op(147, 0x200045, 1, 2f.toBits()) + op(137, 0x200045, 6) + text("USER:data"),
+                op(147, 0x200045, 1, 2f.toBits()) + op(137, 0x200045, 6) + text("USER:data")
         )
         val state = RemotePlayerState(source)
         val count = state.intState("count")
@@ -201,7 +201,7 @@ class CompatibilityTest {
         val source = document(
             op(200, -2) + op(95, 0, 64, -1, 1, 7, 3) + op(96, 0, 70, -1, 7, 2) +
                 op(98) + byteArrayOf(0, 0) + words(2, -1, 7) + op(209, 9) + op(214) +
-                op(100, 0, 3, 12, 0x00010001, 1, 75) + op(209, 10) + op(214) + op(214),
+                op(100, 0, 3, 12, 0x00010001, 1, 75) + op(209, 10) + op(214) + op(214)
         )
         val state = RemotePlayerState(source)
         val events = mutableListOf<Int>()
@@ -235,7 +235,7 @@ class CompatibilityTest {
         val dot = document(
             op(147, 0x200042, 2, 1f.toBits(), 2f.toBits()) +
                 op(147, 0x200043, 2, 3f.toBits(), 4f.toBits()) +
-                op(81, 60, 3, ref(0x200042), ref(0x200043), math(77)),
+                op(81, 60, 3, ref(0x200042), ref(0x200043), math(77))
         )
         assertEquals(11f, number(Playback(dot), 60))
         assertFailsWith<DocumentException> { document(op(116, 42, 0x02000001, math(104))) }
@@ -245,7 +245,7 @@ class CompatibilityTest {
     fun loopReadsItsPreviousScalarResult() {
         val source = document(
             op(80, 52, 3f.toBits()) + op(215, 55, 1f.toBits(), 1f.toBits(), 5f.toBits()) +
-                op(81, 52, 3, ref(52), ref(55), math(1)) + op(214),
+                op(81, 52, 3, ref(52), ref(55), math(1)) + op(214)
         )
         val player = Playback(source)
         assertEquals(13f, number(player, 52))
@@ -278,7 +278,7 @@ class CompatibilityTest {
     fun rawBitmapTypeAllowsEmptyAndComponentBuffers() {
         val doc = document(
             op(101, 52, 0x30040, 0x30040, 0) + op(101, 53, 0x30001, 0x40001, 4, -6) +
-                op(140, 54, 81),
+                op(140, 54, 81)
         )
         val image = doc.scene.defaults[52] as ImageSource
         assertEquals(-1, image.rawType)
@@ -293,7 +293,7 @@ class CompatibilityTest {
         val one = 1f.toBits()
         val doc = document(
             op(140, 60, 82) + op(149, 60, 0, 0, one, one, 0, 0, one, one, 0x105, one, 0) +
-                op(124, 0x4000003c) + op(44, 75, 0, 0, one, one, 0),
+                op(124, 0x4000003c) + op(44, 75, 0, 0, one, one, 0)
         )
         val player = Playback(doc)
         val draws = doc.scene.root.drawing
@@ -310,7 +310,7 @@ class CompatibilityTest {
     fun namedActionReceivesAnIndependentLiveArray() {
         val doc = document(
             op(80, 55, 2f.toBits()) + op(147, 0x200045, 2, ref(55), 1f.toBits()) +
-                op(102, 60) + text("send") + op(59) + op(210, 60, 3, 0x200045) + op(214),
+                op(102, 60) + text("send") + op(59) + op(210, 60, 3, 0x200045) + op(214)
         )
         val player = Playback(doc)
         val click = doc.scene.root.modifiers.single() as Attribute.Click
@@ -351,7 +351,7 @@ class CompatibilityTest {
     fun qualifiedAndUnqualifiedVariablesCanBeCleared() {
         val doc = document(
             op(140, 51, 1) + op(137, 51, 4) + text("count") +
-                op(140, 52, 2) + op(137, 52, 4) + text("USER:other"),
+                op(140, 52, 2) + op(137, 52, 4) + text("USER:other")
         )
         val state = RemotePlayerState(doc)
         state.intState("count").value = 10
@@ -424,7 +424,7 @@ class CompatibilityTest {
             op(100, 0, type, filter, 0x30000 or flags) + op(209, action) + op(214)
         val doc = document(
             handler(1, 130, 0, 10) + handler(1, 2, 1, 11) +
-                handler(2, 512, 0, 20) + handler(2, 512, 1, 21),
+                handler(2, 512, 0, 20) + handler(2, 512, 1, 21)
         )
         val player = Playback(doc)
         val events = mutableListOf<Int>()
@@ -480,7 +480,7 @@ class CompatibilityTest {
         val doc = document(
             op(80, 50, 10f.toBits()) + op(81, 51, 3, ref(50), 1f.toBits(), math(1)) +
                 op(81, 52, 3, ref(51), ref(30), math(1)) + op(80, 53, ref(52)) +
-                op(150, 1, -2, 54) + op(81, 55, 1, ref(54)) + op(81, 56, 1, math(39)),
+                op(150, 1, -2, 54) + op(81, 55, 1, ref(54)) + op(81, 56, 1, math(39))
         )
         assertTrue(doc.scene.animateLayerValue(51))
         assertFalse(doc.scene.animateLayerValue(53))
@@ -500,7 +500,7 @@ class CompatibilityTest {
     fun scopedStateCachesTypedBindingsAndClearsOnlyItsDomain() {
         val doc = document(
             op(140, 51, 1) + op(137, 51, 4) + text("count") +
-                op(140, 52, 2) + op(137, 52, 4) + text("OTHER:count"),
+                op(140, 52, 2) + op(137, 52, 4) + text("OTHER:count")
         )
         val state = RemotePlayerState(doc, defaultPrefix = "OTHER")
         val count = state.intState("count")

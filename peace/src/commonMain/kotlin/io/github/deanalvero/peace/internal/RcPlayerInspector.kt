@@ -48,7 +48,7 @@ internal object RcPlayerInspector {
         val bounds: Rect,
         val depth: Int,
         val visibility: Visibility,
-        val operations: List<InspectableValue>,
+        val operations: List<InspectableValue>
     )
 
     fun captureTreeSnapshot(root: SemanticsNode): List<TreeNodeSnapshot> = buildList {
@@ -57,7 +57,7 @@ internal object RcPlayerInspector {
             if (component != null) {
                 add(TreeNodeSnapshot(
                     component.node.id, component.node.layout, node.boundsInRoot, depth,
-                    component.visibility, component.activeOperations,
+                    component.visibility, component.activeOperations
                 ))
             }
             for (child in node.children) visit(child, if (component == null) depth else depth + 1)
@@ -68,7 +68,7 @@ internal object RcPlayerInspector {
 
 internal class ComponentInspection(
     private val player: Playback,
-    val node: Node,
+    val node: Node
 ) : InspectableValue {
     val visibility: Visibility
         get() {
@@ -104,7 +104,7 @@ internal class ComponentInspection(
             ValueElement("visibility", visibility.name),
             ValueElement("modifiers", node.content.modifiers.map { OperationInspection(player, it) }),
             ValueElement("operations", operations),
-            ValueElement("activeOperations", activeOperations),
+            ValueElement("activeOperations", activeOperations)
         )
 }
 
@@ -166,7 +166,7 @@ private data class InspectorElement(
     val label: String,
     val player: Playback,
     val component: Node? = null,
-    val attribute: Attribute? = null,
+    val attribute: Attribute? = null
 ) : ModifierNodeElement<InspectorNode>() {
     override fun create() = InspectorNode(this)
     override fun update(node: InspectorNode) {

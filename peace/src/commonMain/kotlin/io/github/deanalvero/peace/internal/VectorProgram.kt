@@ -4,7 +4,7 @@ import kotlin.math.sqrt
 
 internal class VectorProgram(
     private val tokens: List<Scalar>,
-    val dimension: Int,
+    val dimension: Int
 ) {
     private val scalar = if (tokens.none { (it.variable ?: 0) - FLOAT_OP in 100..107 || (it.variable ?: 0) - FLOAT_OP in 64..65 }) {
         FloatProgram(tokens)

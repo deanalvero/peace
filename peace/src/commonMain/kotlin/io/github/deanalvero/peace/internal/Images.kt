@@ -135,7 +135,7 @@ internal fun DrawScope.bitmap(
     alpha: Float,
     filter: ColorFilter?,
     blend: BlendMode,
-    quality: FilterQuality,
+    quality: FilterQuality
 ) {
     val image = player.value(imageId) as? ImageBitmap ?: return
     fun coord(v: Scalar) = player.number(v).coerceIn(-1e6f, 1e6f)
@@ -165,7 +165,7 @@ internal fun DrawScope.bitmap(
     clipRect(left, top, right, bottom) {
         drawImage(
             image, IntOffset(x, y), IntSize(w, h), origin, IntSize(dw.roundToInt(), dh.roundToInt()),
-            alpha = alpha, colorFilter = filter, blendMode = blend, filterQuality = quality,
+            alpha = alpha, colorFilter = filter, blendMode = blend, filterQuality = quality
         )
     }
 }

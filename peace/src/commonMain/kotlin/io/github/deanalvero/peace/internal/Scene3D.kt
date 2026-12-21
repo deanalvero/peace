@@ -18,7 +18,7 @@ internal class Spatial(
     val op: Op, val id: Int, val mode: Int = 0, val flags: Int = 0,
     val data: List<Scalar> = emptyList(), val indices: List<Int> = emptyList(),
     val uv: List<Scalar> = emptyList(), val expressions: List<List<FloatProgram?>> = emptyList(),
-    val segments: Scalar = Scalar.Zero, val normals: List<Scalar> = emptyList(),
+    val segments: Scalar = Scalar.Zero, val normals: List<Scalar> = emptyList()
 ) : DrawOp
 
 internal fun Wire.spatial(op: Op): Spatial {
@@ -80,7 +80,7 @@ private fun FloatArray.transform(p: Point3): Point3 {
 }
 
 private class Geometry(
-    val points: List<Point3>, val indices: List<Int>, val uv: List<Offset>, val normals: List<Point3> = emptyList(),
+    val points: List<Point3>, val indices: List<Int>, val uv: List<Offset>, val normals: List<Point3> = emptyList()
 )
 
 private const val Tau = 6.2831855f
@@ -105,7 +105,7 @@ private fun Spatial.geometry(v: Variables): Geometry? {
         }
         val triangles = listOf(
             0, 2, 3, 0, 3, 1, 4, 5, 7, 4, 7, 6, 0, 1, 5, 0, 5, 4,
-            2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5,
+            2, 6, 7, 2, 7, 3, 0, 4, 6, 0, 6, 2, 1, 3, 7, 1, 7, 5
         )
         return Geometry(points, triangles, List(8) { Offset((it and 1).toFloat(), (it shr 1 and 1).toFloat()) })
     }

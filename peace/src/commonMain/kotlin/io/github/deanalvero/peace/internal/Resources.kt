@@ -48,7 +48,7 @@ internal fun Renderer.Resources() {
     if (featureOverride != null) LaunchedEffect(player, selected, host) {
         val unsupported = selected.unsupportedOpcodes(scene.header.profiles)
         if (unsupported.isNotEmpty()) host.report(
-            DiagnosticKind.Unsupported, "Unclaimed profile operations: $unsupported",
+            DiagnosticKind.Unsupported, "Unclaimed profile operations: $unsupported"
         )
     }
     for (id in scene.definitions.keys) {

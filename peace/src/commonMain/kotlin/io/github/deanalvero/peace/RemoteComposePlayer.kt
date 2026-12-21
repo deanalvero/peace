@@ -30,7 +30,7 @@ public fun interface ComposeCustomSupport {
         config: String,
         properties: List<CustomProperty>,
         modifier: Modifier,
-        children: @Composable () -> Unit,
+        children: @Composable () -> Unit
     )
 }
 
@@ -44,7 +44,7 @@ public interface StateUpdater {
 }
 
 public class RemoteComposePlayer internal constructor(
-    internal var playback: Playback,
+    internal var playback: Playback
 ) {
     public val document: CoreDocument get() = playback.document
     public val stateUpdater: StateUpdater get() = playback

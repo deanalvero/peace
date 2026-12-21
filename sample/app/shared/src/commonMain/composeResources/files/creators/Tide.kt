@@ -11,7 +11,7 @@ internal fun tide() = document("A changing tide with lettering along the moving 
             ref(14), 0.f, 135.f, 114.f, crest.f, 230.f, trough.f, 344.f, 135.f,
             ref(11), 344.f, 135.f, 344.f, 250.f,
             ref(11), 344.f, 250.f, 0.f, 250.f,
-            ref(15), ref(16),
+            ref(15), ref(16)
         )
         op(Rc.PathCreate, id, 0.f, 135.f)
         op(Rc.PathAppend, id, path.size, *path)

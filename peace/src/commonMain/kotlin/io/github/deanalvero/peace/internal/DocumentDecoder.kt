@@ -14,7 +14,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
     private fun mutableId(id: Int, offset: Int = wire.position - 4): Int {
         if (id !in 0 until 10_000 && warnedIds.add(id)) {
             notices += PlayerDiagnostic(
-                DiagnosticKind.Limit, "AndroidX ignores state updates for ID $id outside 0–9999", offset, id,
+                DiagnosticKind.Limit, "AndroidX ignores state updates for ID $id outside 0–9999", offset, id
             )
         }
         return id
@@ -87,7 +87,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
         }
         return Scene(
             header, root, defaults, names, styles, description,
-            behavior, wire.systemIds, measurements, root.effects, notices, wakes, sounds, mappings, owners, wire.counts, definitions, transitions,
+            behavior, wire.systemIds, measurements, root.effects, notices, wakes, sounds, mappings, owners, wire.counts, definitions, transitions
         )
     }
 
@@ -121,7 +121,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
             else -> true
         }
         if (!allowed) throw DocumentException(
-            wire.position - 1, "$op (${op.code}) outside declared profile 0x${profiles.toString(16)} for API ${header.api}",
+            wire.position - 1, "$op (${op.code}) outside declared profile 0x${profiles.toString(16)} for API ${header.api}"
         )
         if ((op == Op.CircleText || op == Op.PropertyListener) && warnedOps.add(op)) {
             val message = if (op == Op.CircleText) "Circular text (57) requires a custom AndroidX operation registry"
@@ -332,7 +332,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                 Op.CircleText -> {
                     val text = id()
                     val circle = CircleText(
-                        scalar(), scalar(), scalar(), scalar(), scalar(), byte().takeIf { it <= 2 } ?: 0, byte() == 1,
+                        scalar(), scalar(), scalar(), scalar(), scalar(), byte().takeIf { it <= 2 } ?: 0, byte() == 1
                     )
                     drawing += DrawOp.Along(text, 0, Scalar.Zero, Scalar.Zero, circle)
                 }
@@ -400,7 +400,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                     if (exit == 8 && exitFunction != -1) transitionIds += exitFunction
                     modifiers += Attribute.Animation(
                         duration.toInt(), curve, enter, exit, motion.toInt(), motionEasing, animationId,
-                        packedEnter ushr 8 and 255, packedExit ushr 8 and 255, enterFunction, exitFunction,
+                        packedEnter ushr 8 and 255, packedExit ushr 8 and 255, enterFunction, exitFunction
                     )
                 }
                 Op.PathClipModifier -> modifiers += Attribute.PathClip(id())
@@ -452,7 +452,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                 Op.Background, Op.Border -> modifiers += surface(op == Op.Border)
                 Op.Visibility -> modifiers += Attribute.Visibility(id())
                 Op.Semantics -> modifiers += Attribute.Semantics(
-                    int(), byte(), int(), int(), byte(), boolean(), boolean(),
+                    int(), byte(), int(), int(), byte(), boolean(), boolean()
                 )
                 Op.Save, Op.Restore -> drawing += DrawOp.Transform(op, emptyList())
                 Op.Translate, Op.Skew -> drawing += DrawOp.Transform(op, scalars(2))
@@ -505,7 +505,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                     val contextEnd = int()
                     drawing += DrawOp.Text(
                         id, start, end, scalar(), scalar(), boolean(),
-                        contextStart = contextStart, contextEnd = contextEnd,
+                        contextStart = contextStart, contextEnd = contextEnd
                     )
                 }
                 else -> if (!data(op)) fail("Unexpected $op outside an action container")

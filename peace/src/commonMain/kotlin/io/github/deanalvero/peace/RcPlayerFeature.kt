@@ -30,7 +30,7 @@ public abstract class RcPlayerFeature(public val key: Key) {
 public class RcFeatureDocumentScope internal constructor(
     internal val player: Playback,
     internal val host: RemotePlayerHost,
-    public val trustedContent: Boolean,
+    public val trustedContent: Boolean
 ) {
     public val document: CoreDocument get() = player.document
     public val remoteContext: StateUpdater get() = player
@@ -43,7 +43,7 @@ public class RcFeatureDrawScope internal constructor(
     public val drawScope: DrawScope,
     public val remoteContext: StateUpdater,
     private val variables: Variables,
-    private val draw: () -> Unit,
+    private val draw: () -> Unit
 ) {
     internal var painted = false
         private set
@@ -109,7 +109,7 @@ public class RcPlayerFeatureSet(features: List<RcPlayerFeature>) {
             Op.Compute, Op.PathClipModifier, Op.Reference, Op.Include, Op.Define, Op.Expand, Op.Argument,
             Op.Block, Op.ForEach, Op.Sound, Op.SoundExpression, Op.PlaySound, Op.AddMesh, Op.DrawMesh,
             Op.MatrixMesh, Op.Mesh3D, Op.Camera, Op.Matrix3D, Op.Draw3D, Op.Paint3D, Op.Lights,
-            Op.Surface3D, Op.Texture, Op.Primitive, Op.VectorExpression,
+            Op.Surface3D, Op.Texture, Op.Primitive, Op.VectorExpression
         )
     }
 }

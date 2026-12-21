@@ -5,7 +5,7 @@ internal fun document(
     layout: Boolean = false,
     width: Int = 344,
     height: Int = 248,
-    create: Creator.() -> Unit,
+    create: Creator.() -> Unit
 ): ByteArray = Creator().apply {
     op(Rc.Header, 0x048c0001, 1, 0, 4)
     property(5, width)
@@ -186,7 +186,7 @@ internal class Creator {
         state: Int = 0,
         animation: Int = -1,
         modifiers: Creator.() -> Unit = {},
-        content: Creator.() -> Unit,
+        content: Creator.() -> Unit
     ) {
         op(kind, nodeId(), animation, horizontal, vertical)
         if (kind in listOf(Rc.Row, Rc.Column, Rc.CollapsibleRow, Rc.CollapsibleColumn)) word(gap.f)

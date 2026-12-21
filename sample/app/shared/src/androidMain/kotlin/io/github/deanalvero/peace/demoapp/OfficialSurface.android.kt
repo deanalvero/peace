@@ -35,7 +35,7 @@ fun OfficialSurface(
     modifier: Modifier,
     integration: Integration,
     input: OfficialInput,
-    content: @Composable (Modifier) -> Unit,
+    content: @Composable (Modifier) -> Unit
 ) {
     Box(modifier) {
         content(Modifier.fillMaxSize())
@@ -57,7 +57,7 @@ fun OfficialSurface(
                             onPress = { focus.requestFocus() },
                             onTap = input::tap,
                             onDoubleTap = input::doubleTap,
-                            onLongPress = input::hold,
+                            onLongPress = input::hold
                         )
                     }
                 )

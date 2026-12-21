@@ -47,7 +47,7 @@ internal class Motion(
     val spec: FiniteAnimationSpec<Float>,
     val initial: Float? = null,
     val wrap: Float? = null,
-    val snap: Int = 0,
+    val snap: Int = 0
 ) {
     fun nearest(from: Float, target: Float): Float =
         if (wrap == null) target else target + wrap * round((from - target) / wrap)
@@ -164,7 +164,7 @@ internal fun Attribute.Animation.enterTransition(branch: Boolean = false): Enter
     val delay = delay(true, true)
     if (branch || motionMillis == 0 && delay == 0) return visual
     return visual + expandIn(
-        tween(motionMillis, delay, easing(motionEasing)), expandFrom = Alignment.TopStart, clip = false,
+        tween(motionMillis, delay, easing(motionEasing)), expandFrom = Alignment.TopStart, clip = false
     )
 }
 
@@ -178,7 +178,7 @@ internal fun Attribute.Animation.exitTransition(branch: Boolean = false): ExitTr
     val delay = delay(false, true)
     if (branch || motionMillis == 0 && delay == 0) return visual
     return visual + shrinkOut(
-        tween(motionMillis, delay, easing(motionEasing)), shrinkTowards = Alignment.TopStart, clip = false,
+        tween(motionMillis, delay, easing(motionEasing)), shrinkTowards = Alignment.TopStart, clip = false
     )
 }
 
@@ -186,11 +186,11 @@ internal fun Attribute.Animation.exitTransition(branch: Boolean = false): ExitTr
 internal fun Renderer.visibilityDraw(
     node: Node,
     spec: Attribute.Animation,
-    transition: Transition<EnterExitState>,
+    transition: Transition<EnterExitState>
 ): Modifier {
     val progress = transition.animateFloat(
         transitionSpec = { spec.visual(targetState == EnterExitState.Visible) },
-        label = "Visibility progress",
+        label = "Visibility progress"
     ) { if (it == EnterExitState.Visible) 1f else 0f }
     if (transition.currentState == transition.targetState) return Modifier
     val entering = transition.targetState == EnterExitState.Visible
@@ -214,19 +214,19 @@ internal fun Renderer.AnimatedComponent(
     spec: Attribute.Animation,
     state: Visibility,
     modifier: Modifier,
-    content: @Composable (Modifier) -> Unit,
+    content: @Composable (Modifier) -> Unit
 ) {
     val visibility = updateTransition(state, label = "Component visibility")
     val opacity = visibility.animateFloat(
         transitionSpec = { spec.visual(targetState == Visibility.Visible) },
-        label = "Component opacity",
+        label = "Component opacity"
     ) { if (it == Visibility.Visible) 1f else 0f }
     val invisible = visibility.currentState == Visibility.Invisible || state == Visibility.Invisible
     visibility.AnimatedVisibility(
         visible = { it != Visibility.Gone },
         modifier = modifier,
         enter = remember(spec) { spec.enterTransition() },
-        exit = remember(spec) { spec.exitTransition() },
+        exit = remember(spec) { spec.exitTransition() }
     ) {
         val drawing = visibilityDraw(node, spec, transition)
         val effect = if (invisible) drawing.graphicsLayer { alpha = opacity.value.coerceIn(0f, 1f) } else drawing

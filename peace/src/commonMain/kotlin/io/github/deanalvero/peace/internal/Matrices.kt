@@ -31,7 +31,7 @@ internal fun rotation(degrees: Float, x: Float, y: Float, z: Float): FloatArray 
         c + x*x*v, x*y*v - z*s, x*z*v + y*s, 0f,
         y*x*v + z*s, c + y*y*v, y*z*v - x*s, 0f,
         z*x*v - y*s, z*y*v + x*s, c + z*z*v, 0f,
-        0f, 0f, 0f, 1f,
+        0f, 0f, 0f, 1f
     )
 }
 
@@ -83,7 +83,7 @@ internal fun Wire.matrix(expression: Boolean): Formula {
                 15 -> stack.removeAt(stack.lastIndex)
                 16 -> product(
                     product(translation(arg(1), arg(2)), rotation(arg(0), 0f, 0f, 1f)),
-                    translation(-arg(1), -arg(2)),
+                    translation(-arg(1), -arg(2))
                 )
                 17 -> {
                     val length = sqrt(arg(1)*arg(1) + arg(2)*arg(2) + arg(3)*arg(3))

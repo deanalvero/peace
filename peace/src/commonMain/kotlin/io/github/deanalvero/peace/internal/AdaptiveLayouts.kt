@@ -88,7 +88,7 @@ private fun Renderer.Alternative(container: Node, selected: Node) {
             val scope = this
             selection.AnimatedContent(
                 transitionSpec = { fadeIn(spec) togetherWith fadeOut(spec) },
-                contentAlignment = BiasAbsoluteAlignment(bias(container.horizontal, 3), bias(container.vertical, 5)),
+                contentAlignment = BiasAbsoluteAlignment(bias(container.horizontal, 3), bias(container.vertical, 5))
             ) { child ->
                 val branch = ElementTransition(scope, this, animation, child, paired)
                 copy(transition = branch).Component(child, Modifier)
@@ -101,7 +101,7 @@ internal fun chooseFit(
     sizes: List<IntSize>,
     maxWidth: Int,
     maxHeight: Int,
-    minimums: List<IntSize> = emptyList(),
+    minimums: List<IntSize> = emptyList()
 ): Int? {
     val first = sizes.indices.indexOfFirst {
         val minimum = minimums.getOrNull(it) ?: IntSize.Zero
@@ -220,7 +220,7 @@ internal fun Renderer.Collapsible(node: Node, modifier: Modifier, gap: Dp) {
                     Box(propagateMinConstraints = true) { Component(child, Modifier) }
                 }
             }
-        },
+        }
     ) { measurables, constraints ->
         val max = if (column) constraints.maxHeight else constraints.maxWidth
         val bounded = max != Constraints.Infinity
@@ -283,7 +283,7 @@ internal class ElementTransition(
     private val visibility: AnimatedVisibilityScope,
     private val spec: Attribute.Animation,
     private val root: Node,
-    private val paired: Set<Int>,
+    private val paired: Set<Int>
 ) {
     @Composable
     fun decoration(renderer: Renderer, node: Node): Modifier {
@@ -302,7 +302,7 @@ internal class ElementTransition(
     private fun modifier(id: Int): Modifier = with(shared) {
         Modifier.sharedBounds(
             rememberSharedContentState(id), visibility,
-            boundsTransform = { _, _ -> tween(spec.motionMillis, easing = easing(spec.motionEasing)) },
+            boundsTransform = { _, _ -> tween(spec.motionMillis, easing = easing(spec.motionEasing)) }
         )
     }
 }

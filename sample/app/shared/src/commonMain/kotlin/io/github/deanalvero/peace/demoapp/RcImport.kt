@@ -26,7 +26,7 @@ internal sealed interface GalleryItem {
 
 internal class ImportedDocument(
     override val title: String,
-    val document: CoreDocument,
+    val document: CoreDocument
 ) : GalleryItem {
     override val feature = "Imported document"
 }

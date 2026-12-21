@@ -46,7 +46,7 @@ public interface CustomComposablePlugin<T : Any> {
 
 public class CustomPluginRegistry(
     plugins: List<CustomComposablePlugin<*>>,
-    private val fallback: ComposeCustomSupport? = null,
+    private val fallback: ComposeCustomSupport? = null
 ) : ComposeCustomSupport {
     public constructor(vararg plugins: CustomComposablePlugin<*>) : this(plugins.toList())
 
@@ -59,7 +59,7 @@ public class CustomPluginRegistry(
         config: String,
         properties: List<CustomProperty>,
         modifier: Modifier,
-        children: @Composable () -> Unit,
+        children: @Composable () -> Unit
     ) {
         Render(config, properties, { modifier }, children)
     }
@@ -69,7 +69,7 @@ public class CustomPluginRegistry(
         config: String,
         properties: List<CustomProperty>,
         modifier: @Composable (Boolean) -> Modifier,
-        children: @Composable () -> Unit,
+        children: @Composable () -> Unit
     ) {
         val component = LocalCustomComponent.current
         val plugin = entries[config]
@@ -85,7 +85,7 @@ public class CustomPluginRegistry(
 
 @Composable
 private fun <T : Any> CustomComposablePlugin<T>.bind(
-    component: CustomComponentScope,
+    component: CustomComponentScope
 ): (@Composable (Modifier) -> Unit)? {
     val data = extract(component) ?: return null
     return { modifier -> Content(data, component, modifier) }

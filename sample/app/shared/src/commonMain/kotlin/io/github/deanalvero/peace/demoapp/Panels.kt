@@ -97,7 +97,7 @@ internal fun PreviewPanel(item: GalleryItem, source: SampleFile? = null) {
     var revision by remember { mutableIntStateOf(0) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp, 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Loaded(item, {
             when (item) {
@@ -108,7 +108,7 @@ internal fun PreviewPanel(item: GalleryItem, source: SampleFile? = null) {
             val panelWidth = if (item is Sample) 344 else document.width.coerceIn(344, 720)
             Column(
                 Modifier.widthIn(max = panelWidth.dp).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(18.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 key(revision) { PreviewCard(document, item, debug) }
                 PlayerControls(debug, { debug = it }, { revision++ })
@@ -135,11 +135,11 @@ internal fun OfficialPanel(source: SampleFile, renderer: OfficialRenderer) {
     var revision by remember(source) { mutableIntStateOf(0) }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp, 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
             Modifier.widthIn(max = 344.dp).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             key(source, revision, debug) {
                 val card = Modifier.fitDocument(344, 248).clip(RoundedCornerShape(20.dp)).fillMaxSize()
@@ -217,7 +217,7 @@ private fun PreviewCard(document: CoreDocument, item: GalleryItem, debug: Boolea
         GalleryPlayback(item, player) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     }
     val card = Modifier.fitDocument(document.width.takeIf { it > 0 } ?: 344, document.height.takeIf { it > 0 } ?: 248).then(
-        if (imported) Modifier.background(Color.White) else Modifier.clip(RoundedCornerShape(20.dp)),
+        if (imported) Modifier.background(Color.White) else Modifier.clip(RoundedCornerShape(20.dp))
     )
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         GalleryPlayer(playback, card.fillMaxSize(), debug)
@@ -227,7 +227,7 @@ private fun PreviewCard(document: CoreDocument, item: GalleryItem, debug: Boolea
         Text(playback.status ?: hint, style = MaterialTheme.typography.bodyLarge)
         Text(
             "API " + document.apiLevel + "   /   " + document.width + " × " + document.height,
-            color = secondary, fontFamily = FontFamily.Monospace, fontSize = 13.sp,
+            color = secondary, fontFamily = FontFamily.Monospace, fontSize = 13.sp
         )
     }
 }
@@ -244,7 +244,7 @@ internal fun GalleryPlayer(playback: GalleryPlayback, modifier: Modifier, debug:
             customSupport = fareComponents,
             rcResolver = fareDocuments,
             onAction = playback::action,
-            onNamedAction = playback::namedAction,
+            onNamedAction = playback::namedAction
         )
     }
 }
@@ -279,7 +279,7 @@ internal fun CreatorPanel(sample: Sample) {
                         Text(
                             code, Modifier.verticalScroll(rememberScrollState()).horizontalScroll(rememberScrollState()),
                             color = Color(0xffeff6f1), fontFamily = FontFamily.Monospace,
-                            fontSize = 14.sp, lineHeight = 22.sp, softWrap = false,
+                            fontSize = 14.sp, lineHeight = 22.sp, softWrap = false
                         )
                     }
                 }

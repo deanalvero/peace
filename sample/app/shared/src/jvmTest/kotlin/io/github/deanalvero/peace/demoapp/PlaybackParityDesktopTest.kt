@@ -61,7 +61,7 @@ class PlaybackParityDesktopTest {
         }
         for (enabled in listOf(false, true)) {
             var features by mutableStateOf(
-                if (enabled) RcPlayerFeatureSet(SoundFeature.Default, SensorFeature) else RcPlayerFeatureSet.Empty,
+                if (enabled) RcPlayerFeatureSet(SoundFeature.Default, SensorFeature) else RcPlayerFeatureSet.Empty
             )
             val state = RemotePlayerState(CoreDocument.decode(bytes))
             val scene = ImageComposeScene(344, 248) {

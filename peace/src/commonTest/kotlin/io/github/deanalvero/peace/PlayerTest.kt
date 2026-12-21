@@ -19,13 +19,13 @@ import kotlin.test.assertTrue
 
 private val rectangle = Base64.decode(
     "AASMAAEAAAABAAAAAAAAAAIABQAEAAAAoAAGAAQAAABQKAAAAAIAAAAE/yVj6ypBAAAAQQAA" +
-        "AEMYAABCkAAA",
+        "AEMYAABCkAAA"
 )
 
 private val interactive = Base64.decode(
     "AASMAAEAAAABAAAAAAAAAAIABQAEAAAAoAAGAAQAAABQZgAQACoAAAADVGFwiQAQACoAAAAA" +
         "AAAAClVTRVI6bGFiZWxmABAAKwAAAAdjb25maXJtyP////7QAAAACv////8AEAAq/yVj60Hg" +
-        "AAAAAAAAQ8gAAP////8AAAAAAAAAAAAAAAE70QAAAAfSABAAK///////////1tbW",
+        "AAAAAAAAQ8gAAP////8AAAAAAAAAAAAAAAE70QAAAAfSABAAK///////////1tbW"
 )
 
 private val typography = Base64.decode(
@@ -34,7 +34,7 @@ private val typography = Base64.decode(
         "AAABP4AAAMn////9ywAAAAT/////AAAAAQAAAAJAoAAAyf////zKAAAABf////8AAAACAAAA" +
         "AhAAAAADP4AAADcAAAAAAAAAAAAAAAAAAAAAPaioqT6urq8+RMTFP4AAAAAAAAA6QQAAAEEg" +
         "AABBAAAAQSAAAPoAAABlBQAAAGQAAAAAAgEAyf////vvAAAAZAAMAQAAAAYD/wAAqgVBoAAA" +
-        "BgAAAAEHRC8AAAgAAAACCQAAAAMKAAAAAwsAAAABDD4ZmZoOP5mZmhIB1tbW1tbW1tY=",
+        "BgAAAAEHRC8AAAgAAAACCQAAAAMKAAAAAwsAAAABDD4ZmZoOP5mZmhIB1tbW1tbW1tY="
 )
 
 class PlayerTest {
@@ -71,7 +71,7 @@ class PlayerTest {
                 assertNull(payload)
                 events += name
                 updater.setUserLocalString("label", "Done")
-            },
+            }
         )
         first.dispatch(click.actions, callbacks)
         assertEquals(listOf("id 7", "confirm"), events)
@@ -91,9 +91,9 @@ class PlayerTest {
             listOf(
                 Action.SetInt(44, 3), Action.Named(id, 1, 44),
                 Action.SetFloat(45, Scalar(0.5f.toBits())), Action.Named(id, 0, 45),
-                Action.Host(8, id), Action.SetText(id, id + 1), Action.Named(id, 2, id),
+                Action.Host(8, id), Action.SetText(id, id + 1), Action.Named(id, 2, id)
             ),
-            callbacks,
+            callbacks
         )
         assertEquals(listOf<Any?>(3, 0.5f, "Tap", "confirm"), received)
         player.clear()
@@ -133,7 +133,7 @@ class PlayerTest {
         val player = Playback(CoreDocument.decode(interactive))
         player.dispatch(
             listOf(Action.SetFloat(0x10002a, Scalar(42f.toBits()))),
-            Callbacks({ _, _ -> }, { _, _, _ -> }),
+            Callbacks({ _, _ -> }, { _, _, _ -> })
         )
         assertEquals(42f, player.number(token))
     }

@@ -36,7 +36,7 @@ internal data class InputOptions(
     val limit: Int,
     val filter: Int,
     val hintId: Int,
-    val contentType: Int,
+    val contentType: Int
 ) {
     val secure get() = keyboard == 7 || keyboard == 8
     val singleLine get() = secure || flags and 1 != 0
@@ -104,7 +104,7 @@ internal data class InputOptions(
             6 -> ImeAction.Next
             7 -> ImeAction.Done
             else -> if (singleLine) ImeAction.Done else ImeAction.Default
-        },
+        }
     )
 }
 
@@ -177,7 +177,7 @@ internal fun Renderer.Editor(id: Int, modifier: Modifier, style: TextStyle = Tex
             keyboardOptions = keyboard,
             onKeyboardAction = action,
             cursorBrush = SolidColor(style.color),
-            decorator = decoration,
+            decorator = decoration
         )
     } else {
         BasicTextField(
@@ -189,7 +189,7 @@ internal fun Renderer.Editor(id: Int, modifier: Modifier, style: TextStyle = Tex
             onKeyboardAction = action,
             lineLimits = if (options.singleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(),
             cursorBrush = SolidColor(style.color),
-            decorator = decoration,
+            decorator = decoration
         )
     }
 }

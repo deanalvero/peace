@@ -13,7 +13,7 @@ internal sealed interface Control {
 internal class Program(
     val rule: Control,
     val body: Group,
-    val locals: Map<Int, Any>,
+    val locals: Map<Int, Any>
 )
 
 internal class ListEdit(val list: Int, val index: Scalar, val value: Scalar)
@@ -118,7 +118,7 @@ internal class Template(val parameters: List<Int>, val bytes: ByteArray)
 internal class ProgramResult(
     private val program: Program,
     private val id: Int,
-    private val previous: Any?,
+    private val previous: Any?
 ) : Formula {
     val depth: Int = ((previous as? ProgramResult)?.depth ?: 0) + 1
 

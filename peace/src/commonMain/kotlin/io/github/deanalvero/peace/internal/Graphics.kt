@@ -61,7 +61,7 @@ private val blendModes = listOf(
     BlendMode.DstAtop, BlendMode.Xor, BlendMode.Plus, BlendMode.Modulate, BlendMode.Screen,
     BlendMode.Overlay, BlendMode.Darken, BlendMode.Lighten, BlendMode.ColorDodge, BlendMode.ColorBurn,
     BlendMode.Hardlight, BlendMode.Softlight, BlendMode.Difference, BlendMode.Exclusion, BlendMode.Multiply,
-    BlendMode.Hue, BlendMode.Saturation, BlendMode.Color, BlendMode.Luminosity,
+    BlendMode.Hue, BlendMode.Saturation, BlendMode.Color, BlendMode.Luminosity
 )
 
 internal fun blendMode(code: Int): BlendMode = blendModes.getOrElse(code) { BlendMode.SrcOver }

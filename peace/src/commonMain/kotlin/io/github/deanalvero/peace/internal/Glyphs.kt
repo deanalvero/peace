@@ -12,7 +12,7 @@ import kotlin.math.atan2
 
 internal data class Glyph(
     val chars: String, val image: Int, val left: Int, val top: Int,
-    val right: Int, val bottom: Int, val width: Int, val height: Int,
+    val right: Int, val bottom: Int, val width: Int, val height: Int
 )
 
 internal class GlyphFont(val glyphs: Map<String, Glyph>, val kerning: Map<String, Int>) {
@@ -84,7 +84,7 @@ internal class GlyphRun(font: GlyphFont, text: String, spacing: Float) {
 
 internal class CircleText(
     val x: Scalar, val y: Scalar, val radius: Scalar, val angle: Scalar, val offset: Scalar,
-    val alignment: Int, val inside: Boolean,
+    val alignment: Int, val inside: Boolean
 ) {
     fun sweep(width: Float, radius: Float): Float =
         (width / radius * (180f / PI.toFloat())).coerceIn(0f, 360f) * if (inside) -1f else 1f

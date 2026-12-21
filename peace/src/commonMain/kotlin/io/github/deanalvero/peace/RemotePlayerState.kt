@@ -21,12 +21,12 @@ public class RemotePlayerState(
     public val document: CoreDocument,
     public val defaultPrefix: String?,
     public val clock: Clock = Clock.System,
-    public val utcOffsetSeconds: (Instant) -> Int = { localOffsetSeconds(it.toEpochMilliseconds()) },
+    public val utcOffsetSeconds: (Instant) -> Int = { localOffsetSeconds(it.toEpochMilliseconds()) }
 ) {
     public constructor(
         document: CoreDocument,
         clock: Clock = Clock.System,
-        utcOffsetSeconds: (Instant) -> Int = { localOffsetSeconds(it.toEpochMilliseconds()) },
+        utcOffsetSeconds: (Instant) -> Int = { localOffsetSeconds(it.toEpochMilliseconds()) }
     ) : this(document, "USER", clock, utcOffsetSeconds)
 
     internal val player = Playback(document, clock = clock, offset = utcOffsetSeconds)
@@ -58,7 +58,7 @@ public class RemotePlayerState(
         read: (Int) -> T,
         copy: (T) -> T = { it },
         policy: SnapshotMutationPolicy<T> = structuralEqualityPolicy(),
-        encode: (T) -> Any? = { it },
+        encode: (T) -> Any? = { it }
     ): MutableState<T> {
         val key = resolveName(name, prefix)
         cache[key]?.let { return it }
@@ -113,7 +113,7 @@ public class RemotePlayerState(
             copy = { it.copyOf() },
             policy = object : SnapshotMutationPolicy<FloatArray> {
                 override fun equivalent(a: FloatArray, b: FloatArray): Boolean = a.contentEquals(b)
-            },
+            }
         ) { array ->
             require(array.size <= 65536 && array.all { it.isFinite() })
             FloatList(array.map { Scalar(it.toBits()) })

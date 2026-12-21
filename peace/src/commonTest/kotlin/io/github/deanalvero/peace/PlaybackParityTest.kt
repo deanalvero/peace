@@ -196,7 +196,7 @@ class PlaybackParityTest {
     fun inspectionIsLazyAndDoesNotSubscribeToTimeOrRequestImages() {
         val player = Playback(document(
             op(81, 50, 1, Scalar.reference(30).bits) + op(101, 51, 1, (3 shl 16) or 1, 0) +
-                op(202, 70, -1, 2, 2) + op(211, 52) + op(42, 0, 0, Scalar.reference(50).bits, 0) + op(214),
+                op(202, 70, -1, 2, 2) + op(211, 52) + op(42, 0, 0, Scalar.reference(50).bits, 0) + op(214)
         ))
         val component = player.scene.root.children.single()
         val attribute = component.content.modifiers.single() as Attribute.Visibility

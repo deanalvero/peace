@@ -29,7 +29,7 @@ public fun RemoteDocumentPlayer(
     bitmapLoader: BitmapLoader? = null,
     typefaceResolver: TypefaceResolver? = null,
     customSupport: ComposeCustomSupport? = null,
-    rcResolver: RcResolver? = null,
+    rcResolver: RcResolver? = null
 ) {
     RemoteDocumentPlayer(
         state = rememberRemotePlayerState(document),
@@ -44,7 +44,7 @@ public fun RemoteDocumentPlayer(
         customSupport = customSupport,
         rcResolver = rcResolver,
         documentWidth = documentWidth,
-        documentHeight = documentHeight,
+        documentHeight = documentHeight
     )
 }
 
@@ -63,7 +63,7 @@ public fun RemoteDocumentPlayer(
     bitmapLoader: BitmapLoader? = null,
     typefaceResolver: TypefaceResolver? = null,
     customSupport: ComposeCustomSupport? = null,
-    rcResolver: RcResolver? = null,
+    rcResolver: RcResolver? = null
 ) {
     RemoteDocumentPlayer(
         state = rememberRemotePlayerState(document),
@@ -79,7 +79,7 @@ public fun RemoteDocumentPlayer(
         customSupport = customSupport,
         rcResolver = rcResolver,
         documentWidth = documentWidth,
-        documentHeight = documentHeight,
+        documentHeight = documentHeight
     )
 }
 
@@ -98,11 +98,11 @@ public fun RemoteDocumentPlayer(
     rcResolver: RcResolver? = null,
     documentWidth: Int = state.document.width,
     documentHeight: Int = state.document.height,
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = isSystemInDarkTheme()
 ) {
     Player(
         state, null, modifier, debugMode, init, update, onAction, onNamedAction,
-        bitmapLoader, typefaceResolver, customSupport, rcResolver, documentWidth, documentHeight, darkTheme,
+        bitmapLoader, typefaceResolver, customSupport, rcResolver, documentWidth, documentHeight, darkTheme
     )
 }
 
@@ -122,11 +122,11 @@ public fun RemoteDocumentPlayer(
     rcResolver: RcResolver? = null,
     documentWidth: Int = state.document.width,
     documentHeight: Int = state.document.height,
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = isSystemInDarkTheme()
 ) {
     Player(
         state, features, modifier, debugMode, init, update, onAction, onNamedAction,
-        bitmapLoader, typefaceResolver, customSupport, rcResolver, documentWidth, documentHeight, darkTheme,
+        bitmapLoader, typefaceResolver, customSupport, rcResolver, documentWidth, documentHeight, darkTheme
     )
 }
 
@@ -146,7 +146,7 @@ private fun Player(
     rcResolver: RcResolver?,
     documentWidth: Int,
     documentHeight: Int,
-    darkTheme: Boolean,
+    darkTheme: Boolean
 ) {
     require(documentWidth >= 0 && documentHeight >= 0) { "Player size must be nonnegative" }
     val playback = state.player
@@ -169,11 +169,11 @@ private fun Player(
     val host = LocalRemotePlayerHost.current
     val pool = remember(playback, rcResolver) { DocumentPool(rcResolver, state.document.allowTextOnCircle) }
     val renderer = remember(
-        playback, density, dark, debugMode, bitmapLoader, typefaceResolver, customSupport, pool, host, features,
+        playback, density, dark, debugMode, bitmapLoader, typefaceResolver, customSupport, pool, host, features
     ) {
         Renderer(
             playback, density, dark, debugMode != 0, callbacks,
-            bitmapLoader, typefaceResolver, customSupport, pool, host, featureOverride = features,
+            bitmapLoader, typefaceResolver, customSupport, pool, host, featureOverride = features
         )
     }
     key(playback) {

@@ -8,7 +8,7 @@ internal fun fareTable() = document("Direct trains from Oslo. Sort by station, t
         Route("Lillehammer", 128, 349),
         Route("Moss", 41, 149),
         Route("Hamar", 76, 279),
-        Route("Kongsberg", 74, 229),
+        Route("Kongsberg", 74, 229)
     )
     val columns = listOf("Station", "Min", "NOK")
     val widths = listOf(150, 73, 85)

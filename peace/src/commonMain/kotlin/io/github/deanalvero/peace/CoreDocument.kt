@@ -7,7 +7,7 @@ import io.github.deanalvero.peace.internal.Scene
 public class CoreDocument private constructor(
     internal val scene: Scene,
     private val source: ByteArray,
-    internal val allowTextOnCircle: Boolean,
+    internal val allowTextOnCircle: Boolean
 ) {
     public fun toByteArray(): ByteArray = source.copyOf()
 
@@ -55,5 +55,5 @@ public class RemoteDocument(public val document: CoreDocument) {
 
 public class DocumentException internal constructor(
     public val offset: Int,
-    reason: String,
+    reason: String
 ) : IllegalArgumentException("Remote Compose at byte $offset — $reason")

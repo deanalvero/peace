@@ -26,7 +26,7 @@ internal fun Renderer.computedBounds(item: Attribute.Compute): Modifier {
         val bounds = item.bounds(
             player, child.width, child.height,
             if (constraints.hasBoundedWidth) constraints.maxWidth else child.width,
-            if (constraints.hasBoundedHeight) constraints.maxHeight else child.height,
+            if (constraints.hasBoundedHeight) constraints.maxHeight else child.height
         )
         if (item.type == 1) layout(child.width, child.height) { child.place(bounds[0], bounds[1]) }
         else layout(constraints.constrainWidth(bounds[2]), constraints.constrainHeight(bounds[3])) { child.place(0, 0) }

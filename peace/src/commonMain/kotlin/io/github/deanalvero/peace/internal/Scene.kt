@@ -25,7 +25,7 @@ internal data class Header(
     val densityMode: Int,
     val description: String?,
     val fields: Map<Int, Any> = emptyMap(),
-    val capabilities: Long = 0L,
+    val capabilities: Long = 0L
 )
 
 internal data class Scene(
@@ -46,7 +46,7 @@ internal data class Scene(
     val bufferOwners: Map<Int, Int> = emptyMap(),
     val operations: Map<Int, Int> = emptyMap(),
     val definitions: Map<Int, Any> = defaults,
-    val functions: Map<Int, FunctionBody> = emptyMap(),
+    val functions: Map<Int, FunctionBody> = emptyMap()
 ) {
     val scrollVariables: Set<Int> by lazy {
         buildSet {
@@ -95,7 +95,7 @@ internal data class Binding(val id: Int, val type: Int)
 internal data class RootBehavior(val scroll: Int, val alignment: Int, val sizing: Int, val mode: Int)
 internal enum class Layout {
     Root, Box, Row, Column, Flow, Canvas, Text, Image, Custom, Nested,
-    State, FitBox, CollapsibleRow, CollapsibleColumn, TextInput,
+    State, FitBox, CollapsibleRow, CollapsibleColumn, TextInput
 }
 
 internal data class Group(
@@ -109,7 +109,7 @@ internal data class Group(
     val canvas: Group? = null,
     val legacyCanvas: Group? = null,
     val deferred: Map<Int, Any> = emptyMap(),
-    val bindings: List<Measurement> = emptyList(),
+    val bindings: List<Measurement> = emptyList()
 )
 
 internal data class Node(
@@ -128,7 +128,7 @@ internal data class Node(
     val properties: List<CustomValue> = emptyList(),
     val input: InputOptions? = null,
     val animationId: Int = -1,
-    val program: Program? = null,
+    val program: Program? = null
 )
 
 internal data class CustomValue(val key: Int, val type: Int, val bits: Int)
@@ -139,14 +139,14 @@ internal class ImageSource(
     val componentSized: Boolean = false,
     val componentId: Int = 0,
     val file: Boolean = false,
-    val alphaOnly: Boolean = false,
+    val alphaOnly: Boolean = false
 )
 internal data class ColorSpec(val id: Int?, val rgba: List<Scalar>)
 internal data class ClickArea(
     val id: Int,
     val description: Int,
     val bounds: List<Scalar>,
-    val metadata: Int,
+    val metadata: Int
 )
 
 internal sealed interface Attribute {
@@ -164,7 +164,7 @@ internal sealed interface Attribute {
         val color: ColorSpec,
         val shape: Int,
         val stroke: Scalar?,
-        val radius: Scalar,
+        val radius: Scalar
     ) : Attribute
     data class Click(val actions: List<Action>, val trigger: Int = 0) : Attribute
     data class Touch(val event: Op, val actions: List<Action>) : Attribute
@@ -174,15 +174,15 @@ internal sealed interface Attribute {
         val millis: Int, val easing: Int, val enter: Int, val exit: Int,
         val motionMillis: Int = millis, val motionEasing: Int = easing, val id: Int = -1,
         val enterSequence: Int = 0, val exitSequence: Int = 0,
-        val enterFunction: Int = -1, val exitFunction: Int = -1,
+        val enterFunction: Int = -1, val exitFunction: Int = -1
     ) : Attribute
     data class Priority(val vertical: Boolean, val value: Scalar) : Attribute
     data class Marquee(
         val iterations: Int, val focused: Boolean, val repeat: Int, val initial: Int,
-        val spacing: Scalar, val velocity: Float,
+        val spacing: Scalar, val velocity: Float
     ) : Attribute
     data class Scroll(
-        val horizontal: Boolean, val position: Scalar, val maximum: Scalar, val notch: Scalar, val body: Program,
+        val horizontal: Boolean, val position: Scalar, val maximum: Scalar, val notch: Scalar, val body: Program
     ) : Attribute
     data class AlignBy(val line: Scalar) : Attribute
     data class Visibility(val id: Int) : Attribute
@@ -193,7 +193,7 @@ internal sealed interface Attribute {
         val state: Int,
         val mode: Int,
         val enabled: Boolean,
-        val clickable: Boolean,
+        val clickable: Boolean
     ) : Attribute
 }
 
@@ -202,7 +202,7 @@ internal sealed interface Action {
     class Play(val id: Int) : Action
     class Message(val id: Int, val value: Scalar, val flags: Int) : Action
     class Controlled(
-        val rule: Control, val body: List<Action>, val locals: Map<Int, Any> = emptyMap(),
+        val rule: Control, val body: List<Action>, val locals: Map<Int, Any> = emptyMap()
     ) : Action
     class Edit(val change: ListEdit) : Action
     data class Host(val id: Int, val metadata: Int?) : Action
@@ -221,13 +221,13 @@ internal sealed interface DrawOp {
     class Measure(val id: Int, val text: Int, val type: Int, val font: Int = -1, val spacing: Scalar = Scalar.Zero) : DrawOp
     class Along(
         val text: Int, val path: Int, val vertical: Scalar, val horizontal: Scalar,
-        val circle: CircleText? = null,
+        val circle: CircleText? = null
     ) : DrawOp
     class PathMatrix(val path: Int, val percent: Scalar, val offset: Scalar, val flags: Int) : DrawOp
     class Glyphs(
         val text: Int, val font: Int, val start: Scalar, val end: Scalar,
         val x: Scalar, val y: Scalar, val spacing: Scalar,
-        val anchor: Anchor? = null, val path: Int? = null,
+        val anchor: Anchor? = null, val path: Int? = null
     ) : DrawOp
     class Target(val id: Int, val mode: Int, val color: Int) : DrawOp
     data object Content : DrawOp
@@ -236,7 +236,7 @@ internal sealed interface DrawOp {
     data class Clip(val id: Int, val difference: Boolean) : DrawOp
     data class Bitmap(
         val id: Int, val src: List<Scalar>?, val dst: List<Scalar>, val description: Int,
-        val scale: Int = 6, val factor: Scalar = Scalar.One,
+        val scale: Int = 6, val factor: Scalar = Scalar.One
     ) : DrawOp
     data class Paint(val changes: List<PaintChange>) : DrawOp
     data class Shape(val kind: Op, val values: List<Scalar>) : DrawOp
@@ -250,7 +250,7 @@ internal sealed interface DrawOp {
         val rtl: Boolean,
         val anchor: Anchor? = null,
         val contextStart: Int = start,
-        val contextEnd: Int = end,
+        val contextEnd: Int = end
     ) : DrawOp
 }
 
@@ -258,5 +258,5 @@ internal data class Anchor(val x: Scalar, val y: Scalar, val baselineRelative: B
 internal data class PaintChange(val kind: Int, val value: Int, val gradient: Gradient? = null, val words: List<Int> = emptyList())
 internal data class Gradient(
     val type: Int, val mask: Int, val colors: List<Int>, val stops: List<Scalar>,
-    val geometry: List<Scalar>, val tile: Int,
+    val geometry: List<Scalar>, val tile: Int
 )

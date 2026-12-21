@@ -76,7 +76,7 @@ internal class Playback(
     private val parent: Playback? = null,
     private val locals: Map<Int, Any> = emptyMap(),
     val clock: Clock = parent?.clock ?: Clock.System,
-    val offset: (Instant) -> Int = parent?.offset ?: { 0 },
+    val offset: (Instant) -> Int = parent?.offset ?: { 0 }
 ) : Variables(), StateUpdater {
     var manualTime by mutableStateOf<PlaybackTime?>(null)
         private set
@@ -283,11 +283,11 @@ internal class Playback(
                             sound?.let { number(it.left) } ?: 1f,
                             sound?.let { number(it.right) } ?: 1f,
                             sound?.let { number(it.rate) } ?: 1f,
-                            sound?.parameters?.map { number(it) }.orEmpty(),
+                            sound?.parameters?.map { number(it) }.orEmpty()
                         )
                     }
                     is Action.Message -> host.report(
-                        DiagnosticKind.Message, "${text(action.id).orEmpty()} ${number(action.value)}", action.id,
+                        DiagnosticKind.Message, "${text(action.id).orEmpty()} ${number(action.value)}", action.id
                     )
                     is Action.Host -> callbacks.id(action.id, action.metadata?.let { text(it).orEmpty() })
                     is Action.Named -> {
@@ -323,5 +323,5 @@ internal class Playback(
 
 internal class Callbacks(
     val id: (Int, String?) -> Unit,
-    val named: (String, Any?, StateUpdater) -> Unit,
+    val named: (String, Any?, StateUpdater) -> Unit
 )

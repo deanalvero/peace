@@ -20,12 +20,12 @@ internal fun crystal() = document("Rotating quartz crystal lit by ambient and di
     }
     op(Rc.Mesh3D, quartz, triangles.size, *triangles.toIntArray(), vertices.size, *vertices.toIntArray(), 0, 0)
     op(Rc.Camera, 1, 6, (-1.387f).f, 1.387f.f, (-1).f, 1.f, 0.f, 10.f,
-        9, 0.f, 0.f, 4.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f,
+        9, 0.f, 0.f, 4.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f
     )
     op(Rc.Matrix3D, 3, 4, 0.26f.f, 0.f, 0.f, 1.f)
     op(Rc.Matrix3D, 3, 4, ref(turn), 0.f, 1.f, 0.f)
     op(Rc.Lights, 2, 2, 0xff8ca1ff.toInt(), 0, 0xffe3ffef.toInt(),
-        8, 0.f, 0.f, 0.f, 0.55f.f, (-1).f, 1.f, 1.f, 0.85f.f,
+        8, 0.f, 0.f, 0.f, 0.55f.f, (-1).f, 1.f, 1.f, 0.85f.f
     )
     op(Rc.Paint3D, 1, 2, 0.35f.f, 9.f)
     paper(0xff10233c)

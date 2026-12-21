@@ -10,7 +10,7 @@ internal fun peaks() = document("Overlapping mountain paths and a rising sun") {
             ref(10), (x - w).f, 200.f,
             ref(11), (x - w).f, 200.f, x.f, y.f,
             ref(11), x.f, y.f, (x + w).f, 200.f,
-            ref(15), ref(16),
+            ref(15), ref(16)
         )
         op(Rc.PathData, id, path.size, *path)
     }

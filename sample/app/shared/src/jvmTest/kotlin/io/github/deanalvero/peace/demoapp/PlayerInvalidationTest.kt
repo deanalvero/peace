@@ -82,7 +82,7 @@ class PlayerInvalidationTest {
                 }.graphicsLayer {}.drawBehind {
                     draws[index]++
                     if (read == Read.Drawing) latest[index] = checkNotNull(int(1))
-                },
+                }
             )
         }
         val registry = customComponents(mapOf("item" to item))
@@ -170,7 +170,7 @@ class PlayerInvalidationTest {
                 }.onGloballyPositioned {
                     width = it.size.width
                     x = it.positionInRoot().x
-                }.drawBehind { time = checkNotNull(float(1)) },
+                }.drawBehind { time = checkNotNull(float(1)) }
             )
         }
         val registry = customComponents(mapOf("phases" to content))

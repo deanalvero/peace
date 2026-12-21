@@ -93,7 +93,7 @@ internal fun Set<DocumentSource>.allows(source: DocumentSource): Boolean = size 
 internal class ChildBindings(
     private val parent: Playback,
     private val child: Playback,
-    mappings: List<Mapping>,
+    mappings: List<Mapping>
 ) {
     private val actions = mappings.filter { it.mode == MappingMode.HostAction }
     private val links = mappings.filter { it.mode != MappingMode.HostAction }
@@ -103,7 +103,7 @@ internal class ChildBindings(
         val mapping: Mapping,
         val targets: List<Binding>,
         val parentValue: Any?,
-        val childValue: Any?,
+        val childValue: Any?
     )
 
     private fun Playback.read(id: Int, type: Int): Any? = when (type) {
@@ -213,7 +213,7 @@ internal fun Renderer.Nested(node: Node, modifier: Modifier) {
             val handlers = remember(mounted, hostCallbacks) {
                 Callbacks(
                     id = { id, metadata -> mounted.bindings.action(id, metadata, hostCallbacks.value.id) },
-                    named = { name, payload, state -> hostCallbacks.value.named(name, payload, state) },
+                    named = { name, payload, state -> hostCallbacks.value.named(name, payload, state) }
                 )
             }
             val child = copy(
@@ -224,7 +224,7 @@ internal fun Renderer.Nested(node: Node, modifier: Modifier) {
                 ancestors = ancestors + source,
                 input = null,
                 transition = null,
-                inheritedAnimation = null,
+                inheritedAnimation = null
             )
             child.Document(modifier.childSize(mounted.state.scene.header, density.density))
         }
@@ -236,6 +236,6 @@ private fun Modifier.childSize(header: Header?, density: Float): Modifier {
     val scale = if (header.densityMode == 2) 1f else density
     return size(
         (header.width / scale).coerceAtMost(8192f).dp,
-        (header.height / scale).coerceAtMost(8192f).dp,
+        (header.height / scale).coerceAtMost(8192f).dp
     )
 }

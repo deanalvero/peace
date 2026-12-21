@@ -55,7 +55,7 @@ private val advanced = Base64.decode(
         "1mYAAAA1AAAADnJjOmVtYmVkZGVkLzUyyP////7pAAAAC/////8AAAABAAAABEEAAADJ/////TwA" +
         "AAAM/////wAAADIABgEAAAACAgAAAAcDAAAAAwQAAAAGBQAAAAQGAAAAM+sAAAABQEAAAMn////8" +
         "0AAAAAv/////AAAAMv8VPTlBkAAAAAAAAEQvAAAAAAABAAAAAQAAAAMAAAAB1tbWeQAAAA3/////" +
-        "AAAANdbW1tY=",
+        "AAAANdbW1tY="
 )
 
 private fun ints(vararg data: Int) = ByteArray(data.size * 4) {
@@ -141,7 +141,7 @@ class CompositionTest {
         val scope = scope(custom.copy(properties = listOf(
             CustomValue(1, 1, ref), CustomValue(2, 3, ref),
             CustomValue(3, 2, 71), CustomValue(4, 4, 71),
-            CustomValue(5, 7, 72), CustomValue(6, 6, 72),
+            CustomValue(5, 7, 72), CustomValue(6, 6, 72)
         )))
         scope.returnFloat(2, 1.5f)
         scope.returnText(4, "ready")
@@ -325,7 +325,7 @@ class CompositionTest {
         assertEquals(Scalar.literal(8), third.gap)
         assertEquals(
             Attribute.Marquee(Int.MAX_VALUE, true, 500, 50, Scalar.reference(65), 32f),
-            third.content.modifiers.single(),
+            third.content.modifiers.single()
         )
     }
 
@@ -336,7 +336,7 @@ class CompositionTest {
             byteArrayOf(41) + ints(55, 1, 0, 100_001),
             byteArrayOf(122) + ints(13) + byteArrayOf(4) + ints(50, 8),
             byteArrayOf(235.toByte()) + ints(2, 0),
-            byteArrayOf(60) + ints(12, -1, 50) + byteArrayOf(0, 1, 4) + ints(-1),
+            byteArrayOf(60) + ints(12, -1, 50) + byteArrayOf(0, 1, 4) + ints(-1)
         )
         for (record in malformed) {
             assertFailsWith<DocumentException> { CoreDocument.decode(header + record) }

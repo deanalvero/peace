@@ -28,7 +28,7 @@ private fun downloadRc(name: String, encoded: String): Boolean = js(
             return false;
         }
     }
-    """,
+    """
 )
 
 @Composable

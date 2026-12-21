@@ -53,7 +53,7 @@ internal fun snapDistance(current: Int, maximum: Int, count: Int, velocity: Floa
 private class NotchLayout(
     private val state: ScrollState,
     private val count: Int,
-    private val threshold: Float,
+    private val threshold: Float
 ) : SnapLayoutInfoProvider {
     override fun calculateApproachOffset(velocity: Float, decayOffset: Float): Float {
         val maximum = state.maxValue
@@ -68,7 +68,7 @@ private class NotchLayout(
 
 internal class ScrollBoundary(
     private val horizontal: Boolean,
-    private val scrollable: () -> Boolean,
+    private val scrollable: () -> Boolean
 ) : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset = when {
         !scrollable() -> Offset.Zero
@@ -148,7 +148,7 @@ internal fun Renderer.scrolling(item: Attribute.Scroll): Modifier {
     return if (item.horizontal) {
         scroll.widthIn(max = limit).horizontalScroll(
             state, enabled = !probe, flingBehavior = fling,
-            reverseScrolling = LocalLayoutDirection.current == LayoutDirection.Rtl,
+            reverseScrolling = LocalLayoutDirection.current == LayoutDirection.Rtl
         )
     } else {
         scroll.heightIn(max = limit).verticalScroll(state, enabled = !probe, flingBehavior = fling)

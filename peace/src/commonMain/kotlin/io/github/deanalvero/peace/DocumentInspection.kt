@@ -9,7 +9,7 @@ import io.github.deanalvero.peace.internal.SoundResource
 
 public enum class PlayerCapability {
     EmbeddedImages, ExternalImages, FileImages, NestedDocuments, CustomComponents, Fonts,
-    Sound, Haptics, Sensors, Shaders, Meshes, Graphics3D,
+    Sound, Haptics, Sensors, Shaders, Meshes, Graphics3D
 }
 
 public data class RemoteComponentInfo(
@@ -17,7 +17,7 @@ public data class RemoteComponentInfo(
     val layout: String,
     val parent: Int?,
     val contentIds: List<Int>,
-    val childCount: Int,
+    val childCount: Int
 )
 
 public data class RemoteVariableInfo(val name: String, val id: Int, val type: Int)
@@ -29,7 +29,7 @@ public class DocumentInspection internal constructor(
     public val variables: List<RemoteVariableInfo>,
     public val headerProperties: Map<Int, Any>,
     public val capabilities: Set<PlayerCapability>,
-    public val diagnostics: List<PlayerDiagnostic>,
+    public val diagnostics: List<PlayerDiagnostic>
 ) {
     public val operationCount: Int get() = operations.values.sum()
     public val namedColors: List<String> get() = variables.filter { it.type == 2 }.map { it.name }.distinct()
@@ -76,7 +76,7 @@ public fun CoreDocument.inspect(): DocumentInspection {
 public data class CompatibilityReport(
     val inspection: DocumentInspection?,
     val missing: Set<PlayerCapability>,
-    val diagnostics: List<PlayerDiagnostic>,
+    val diagnostics: List<PlayerDiagnostic>
 ) {
     public val canPlay: Boolean get() = inspection != null && missing.isEmpty()
     public val hasFallbacks: Boolean get() = diagnostics.any { it.kind == DiagnosticKind.Unsupported }
@@ -84,13 +84,13 @@ public data class CompatibilityReport(
 
 public fun CoreDocument.Companion.preflight(
     bytes: ByteArray,
-    available: Set<PlayerCapability> = setOf(PlayerCapability.Meshes, PlayerCapability.Graphics3D),
+    available: Set<PlayerCapability> = setOf(PlayerCapability.Meshes, PlayerCapability.Graphics3D)
 ): CompatibilityReport = preflight(bytes, false, available)
 
 public fun CoreDocument.Companion.preflight(
     bytes: ByteArray,
     allowTextOnCircle: Boolean,
-    available: Set<PlayerCapability> = setOf(PlayerCapability.Meshes, PlayerCapability.Graphics3D),
+    available: Set<PlayerCapability> = setOf(PlayerCapability.Meshes, PlayerCapability.Graphics3D)
 ): CompatibilityReport = try {
     val info = decode(bytes, allowTextOnCircle).inspect()
     val missing = info.capabilities - available - PlayerCapability.EmbeddedImages

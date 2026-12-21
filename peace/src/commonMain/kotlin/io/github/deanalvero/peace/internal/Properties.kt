@@ -6,7 +6,7 @@ internal sealed interface PropertyOp : Attribute {
     class Listener(val component: Int, val keys: Set<Int>, val actions: List<Action>) : PropertyOp
     class Event(
         val type: Int, val filter: Int, val flags: Int, val fields: List<Int>,
-        val condition: FloatProgram?, val actions: List<Action>,
+        val condition: FloatProgram?, val actions: List<Action>
     ) : PropertyOp
 }
 

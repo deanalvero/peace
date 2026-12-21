@@ -118,7 +118,7 @@ internal fun Renderer.Label(node: Node, modifier: Modifier) {
         fontFeatureSettings = features.takeIf { it.isNotEmpty() }?.joinToString(),
         lineHeight = height,
         letterSpacing = number(12, 0f).coerceIn(-100f, 100f).em,
-        textDecoration = decoration,
+        textDecoration = decoration
     )
     if (input?.dataId == node.dataId) {
         Editor(node.dataId, modifier, style)
@@ -135,6 +135,6 @@ internal fun Renderer.Label(node: Node, modifier: Modifier) {
         modifier = modifier,
         style = style,
         maxLines = textLineLimit(fields[11] ?: 0, fields[10] ?: 1),
-        overflow = overflow,
+        overflow = overflow
     )
 }

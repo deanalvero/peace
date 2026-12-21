@@ -29,7 +29,7 @@ enum class Integration(val requirement: String, val official: String? = null) {
     Sound("Handle sound requests and write the frequency, channel and byte count to USER:request. This gallery is silent.",
         "The app handles inspectNote and uses the embedded WAV data for the readout."),
     Geometry("No client code needed on a player with 3D support.",
-        "The alpha25 Compose canvas skips the 3D geometry."),
+        "The alpha25 Compose canvas skips the 3D geometry.")
 }
 
 internal val Sample.integration: Integration

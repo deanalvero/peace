@@ -38,7 +38,7 @@ import kotlin.math.round
 
 internal class TouchSpec(
     val initial: Scalar, val min: Scalar, val max: Scalar, val velocity: Scalar,
-    val program: FloatProgram, val mode: Int, val stops: List<Scalar>, val easing: List<Scalar>,
+    val program: FloatProgram, val mode: Int, val stops: List<Scalar>, val easing: List<Scalar>
 ) : Formula {
     override fun evaluate(values: Values) = values.number(initial)
 }
@@ -198,7 +198,7 @@ private val keyCodes by lazy {
         codes(7, listOf(
             Key.Zero, Key.One, Key.Two, Key.Three, Key.Four, Key.Five, Key.Six, Key.Seven, Key.Eight, Key.Nine,
             Key.Multiply, Key.Pound, Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight,
-            Key.DirectionCenter, Key.VolumeUp, Key.VolumeDown, Key.Power, Key.Camera, Key.Clear,
+            Key.DirectionCenter, Key.VolumeUp, Key.VolumeDown, Key.Power, Key.Camera, Key.Clear
         ))
         codes(29, listOf(
             Key.A, Key.B, Key.C, Key.D, Key.E, Key.F, Key.G, Key.H, Key.I, Key.J, Key.K, Key.L, Key.M,
@@ -208,7 +208,7 @@ private val keyCodes by lazy {
             Key.Equals, Key.LeftBracket, Key.RightBracket, Key.Backslash, Key.Semicolon, Key.Apostrophe,
             Key.Slash, Key.At, Key.Number, Key.HeadsetHook, Key.Focus, Key.Plus, Key.Menu, Key.Notification,
             Key.Search, Key.MediaPlayPause, Key.MediaStop, Key.MediaNext, Key.MediaPrevious, Key.MediaRewind,
-            Key.MediaFastForward,
+            Key.MediaFastForward
         ))
         codes(92, listOf(Key.PageUp, Key.PageDown))
         codes(111, listOf(
@@ -219,7 +219,7 @@ private val keyCodes by lazy {
             Key.NumLock, Key.NumPad0, Key.NumPad1, Key.NumPad2, Key.NumPad3, Key.NumPad4, Key.NumPad5, Key.NumPad6,
             Key.NumPad7, Key.NumPad8, Key.NumPad9, Key.NumPadDivide, Key.NumPadMultiply, Key.NumPadSubtract,
             Key.NumPadAdd, Key.NumPadDot, Key.NumPadComma, Key.NumPadEnter, Key.NumPadEquals,
-            Key.NumPadLeftParenthesis, Key.NumPadRightParenthesis,
+            Key.NumPadLeftParenthesis, Key.NumPadRightParenthesis
         ))
         codes(277, listOf(Key.Cut, Key.Copy, Key.Paste))
     }
@@ -289,7 +289,7 @@ private fun Renderer.pointerHandlers(group: Group): Modifier = Modifier.pointerI
         val speed = if (subtype == 1) point.velocity.calculateVelocity() else null
         val metadata = pass or (subtype shl 2) or (if (consumed) 128 else 0)
         val data = floatArrayOf(
-            point.slot.toFloat(), point.position.x, point.position.y, speed?.x ?: 0f, speed?.y ?: 0f,
+            point.slot.toFloat(), point.position.x, point.position.y, speed?.x ?: 0f, speed?.y ?: 0f
         )
         return player.event(group, 1, metadata, data, callbacks.value) and 1 != 0
     }

@@ -10,25 +10,25 @@ import androidx.compose.ui.text.font.FontFamily
 public enum class RemoteSensor {
     AccelerationX, AccelerationY, AccelerationZ,
     RotationX, RotationY, RotationZ,
-    MagneticX, MagneticY, MagneticZ, Light,
+    MagneticX, MagneticY, MagneticZ, Light
 }
 
 public enum class DiagnosticKind {
-    Decode, Resource, Unsupported, Limit, Message,
+    Decode, Resource, Unsupported, Limit, Message
 }
 
 public data class PlayerDiagnostic(
     val kind: DiagnosticKind,
     val message: String,
     val offset: Int? = null,
-    val id: Int? = null,
+    val id: Int? = null
 )
 
 public data class RemoteShader(
     val source: String,
     val floats: Map<String, FloatArray>,
     val integers: Map<String, IntArray>,
-    val images: Map<String, ImageBitmap>,
+    val images: Map<String, ImageBitmap>
 )
 
 public interface RemotePlayerHost {

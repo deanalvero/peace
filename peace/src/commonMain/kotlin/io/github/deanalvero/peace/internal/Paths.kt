@@ -15,7 +15,7 @@ internal class Tween(
     val second: Int,
     val fraction: Scalar,
     val start: Scalar = Scalar.Zero,
-    val stop: Scalar = Scalar.One,
+    val stop: Scalar = Scalar.One
 )
 
 internal fun Wire.segments(): MutableList<Segment> {
@@ -72,7 +72,7 @@ internal fun Wire.pathFormula(): Formula {
 
 internal class PathFormula(
     private val flags: Int,
-    val points: (Values) -> List<Pair<Float, Float>>,
+    val points: (Values) -> List<Pair<Float, Float>>
 ) : Formula {
     override fun evaluate(values: Values): Path {
         val points = points(values)
@@ -96,7 +96,7 @@ internal class PathFormula(
                         control(y1 + (endY - y0) / 6, y1, endY),
                         control(endX - (x3 - x1) / 6, x1, endX),
                         control(endY - (y3 - y1) / 6, y1, endY),
-                        endX, endY,
+                        endX, endY
                     )
                 }
             }

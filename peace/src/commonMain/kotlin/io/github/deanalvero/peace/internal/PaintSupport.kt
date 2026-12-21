@@ -15,7 +15,7 @@ internal class ShaderSpec(
     val source: Int,
     val floats: Map<String, List<Scalar>>,
     val integers: Map<String, IntArray>,
-    val images: Map<String, Int>,
+    val images: Map<String, Int>
 ) {
     fun brush(values: Variables, host: RemotePlayerHost, trusted: Boolean): Brush? {
         if (!trusted) return null
@@ -25,8 +25,8 @@ internal class ShaderSpec(
                 code,
                 floats.mapValues { (_, items) -> FloatArray(items.size) { values.number(items[it]) } },
                 integers.mapValues { it.value.copyOf() },
-                images.mapNotNull { (name, id) -> (values.value(id) as? ImageBitmap)?.let { name to it } }.toMap(),
-            ),
+                images.mapNotNull { (name, id) -> (values.value(id) as? ImageBitmap)?.let { name to it } }.toMap()
+            )
         )
     }
 }

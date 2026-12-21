@@ -26,7 +26,7 @@ internal class Mesh2D(
     val colors: List<Int>,
     val expressions: List<FloatProgram?>,
     val widths: List<Scalar>,
-    val stops: List<Scalar>,
+    val stops: List<Scalar>
 )
 
 private fun Wire.half(): Scalar {
@@ -93,7 +93,7 @@ internal fun gridIndices(columns: Int, rows: Int, wrap: Boolean = false): List<I
 
 internal fun DrawScope.triangles(
     positions: List<Offset>, uv: List<Offset>, colors: List<Color>, indices: List<Int>,
-    bitmap: ImageBitmap?, mode: BlendMode, alpha: Float,
+    bitmap: ImageBitmap?, mode: BlendMode, alpha: Float
 ) {
     if (indices.size < 3 || positions.size < 3) return
     val paint = Paint().apply {
@@ -114,7 +114,7 @@ private fun Mesh2D.sampleWidth(u: Float, player: Variables): Float {
 }
 
 internal fun DrawScope.mesh2D(
-    op: DrawOp.Mesh, player: Variables, color: Color, alpha: Float, charge: (Int) -> Boolean,
+    op: DrawOp.Mesh, player: Variables, color: Color, alpha: Float, charge: (Int) -> Boolean
 ) {
     val mesh = player.value(op.id) as? Mesh2D ?: return
     val cols = mesh.columns

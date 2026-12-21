@@ -24,7 +24,7 @@ internal class BeaconHost : RemotePlayerHost {
         return Brush.radialGradient(
             listOf(Color(0xffffcc59), Color(0x00ffcc59)),
             center = Offset(172f, 85f),
-            radius = radius.coerceIn(1f, 110f),
+            radius = radius.coerceIn(1f, 110f)
         )
     }
 }

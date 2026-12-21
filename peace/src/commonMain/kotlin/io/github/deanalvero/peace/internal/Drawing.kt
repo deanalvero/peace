@@ -197,7 +197,7 @@ internal fun Renderer.customVisibility(
     node: Node,
     function: FunctionBody,
     entering: Boolean,
-    progress: State<Float>,
+    progress: State<Float>
 ): Modifier {
     val program = function.program
     val measurer = rememberTextMeasurer()
@@ -231,7 +231,7 @@ private class Painter(
     val measurer: TextMeasurer,
     private val buffers: VisibilityBuffers? = null,
     private val bounds: Size = Size.Zero,
-    val content: DrawScope.(Boolean) -> Unit = {},
+    val content: DrawScope.(Boolean) -> Unit = {}
 ) {
     private var remaining = 40_000
     private val brush = BrushState(renderer)
@@ -295,7 +295,7 @@ private class Painter(
                     targets += op.id
                     scope.draw(
                         this, layoutDirection, androidx.compose.ui.graphics.Canvas(target),
-                        Size(target.width.toFloat(), target.height.toFloat()),
+                        Size(target.width.toFloat(), target.height.toFloat())
                     ) {
                         if (op.mode and 1 == 0) drawRect(if (op.mode and 2 != 0) Color.Transparent else Color(op.color), blendMode = BlendMode.Src)
                         render(this, commands.subList(start, cursor - 1), values, level + 1)
@@ -347,7 +347,7 @@ private class Painter(
                         val vertical = values.number(op.vertical)
                         if (text.length > 1024) reportLimit()
                         val layout = measurer.measure(
-                            text.take(1024), brush.textStyle(this), softWrap = false, maxLines = 1,
+                            text.take(1024), brush.textStyle(this), softWrap = false, maxLines = 1
                         )
                         val origin = layout.getLineLeft(0)
                         val curve = if (op.circle == null) values.measurePath(values.paintTarget(op.path))
@@ -445,11 +445,11 @@ private fun BrushState.textStyle(density: Density) = TextStyle(
     fontSize = with(density) { size.toSp() },
     fontWeight = FontWeight(weight),
     fontStyle = if (italic) FontStyle.Italic else FontStyle.Normal,
-    fontFamily = support.font(family, weight, italic),
+    fontFamily = support.font(family, weight, italic)
 )
 
 private fun Density.measure(
-    op: DrawOp.Measure, values: Variables, paint: BrushState, measurer: TextMeasurer,
+    op: DrawOp.Measure, values: Variables, paint: BrushState, measurer: TextMeasurer
 ): Float {
     val text = values.text(op.text).orEmpty()
     val width: Float
@@ -488,7 +488,7 @@ private fun DrawScope.shape(op: DrawOp.Shape, brush: BrushState, player: Variabl
     if (op.kind == Op.Line) {
         drawLine(
             paint, start, Offset(value(2), value(3)), brush.width, brush.cap, pathEffect = brush.support.effect,
-            alpha = brush.alpha, colorFilter = brush.filter, blendMode = brush.blend,
+            alpha = brush.alpha, colorFilter = brush.filter, blendMode = brush.blend
         )
         return
     }
@@ -505,11 +505,11 @@ private fun DrawScope.shape(op: DrawOp.Shape, brush: BrushState, player: Variabl
             Op.RoundRect -> drawRoundRect(
                 paint, start, bounds,
                 CornerRadius(value(4).coerceAtLeast(0f), value(5).coerceAtLeast(0f)),
-                brush.alpha, style, brush.filter, brush.blend,
+                brush.alpha, style, brush.filter, brush.blend
             )
             Op.Arc, Op.Sector -> drawArc(
                 paint, value(4), value(5), op.kind == Op.Sector, start, bounds,
-                brush.alpha, style, brush.filter, brush.blend,
+                brush.alpha, style, brush.filter, brush.blend
             )
             else -> Unit
         }
@@ -520,7 +520,7 @@ private fun DrawScope.label(
     op: DrawOp.Text,
     brush: BrushState,
     measurer: TextMeasurer,
-    player: Variables,
+    player: Variables
 ) {
     val text = player.text(op.id) ?: return
     val start = op.start.coerceIn(0, text.length)
@@ -536,10 +536,10 @@ private fun DrawScope.label(
             fontWeight = FontWeight(brush.weight),
             fontStyle = if (brush.italic) FontStyle.Italic else FontStyle.Normal,
             fontFamily = brush.support.font(brush.family, brush.weight, brush.italic),
-            textDirection = if (op.rtl) TextDirection.Rtl else TextDirection.Ltr,
+            textDirection = if (op.rtl) TextDirection.Rtl else TextDirection.Ltr
         ),
         softWrap = false,
-        maxLines = 1,
+        maxLines = 1
     )
     var x = player.number(op.x)
     var y = player.number(op.y) - layout.firstBaseline

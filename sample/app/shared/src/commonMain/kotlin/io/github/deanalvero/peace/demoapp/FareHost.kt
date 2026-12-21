@@ -45,7 +45,7 @@ fun TravellerCounter(
     limit: Int,
     tint: Color,
     onChange: (Int) -> Unit,
-    children: @Composable () -> Unit = { Text("Travellers", color = Color(cream)) },
+    children: @Composable () -> Unit = { Text("Travellers", color = Color(cream)) }
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f)) { children() }
@@ -56,7 +56,7 @@ fun TravellerCounter(
             textAlign = TextAlign.Center,
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
-            color = tint,
+            color = tint
         )
         StepButton(true, count < limit, tint) { onChange(count + 1) }
     }
@@ -70,7 +70,7 @@ private fun StepButton(add: Boolean, enabled: Boolean, tint: Color, action: () -
     IconButton(
         onClick = action,
         enabled = enabled,
-        modifier = Modifier.semantics { contentDescription = label },
+        modifier = Modifier.semantics { contentDescription = label }
     ) {
         val ink = MaterialTheme.colorScheme.primary
         Canvas(Modifier.size(34.dp).background(tint.copy(alpha = if (enabled) 1f else 0.35f), CircleShape)) {

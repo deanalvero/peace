@@ -4,7 +4,7 @@ internal class ParticleSource(val count: Int, val ids: List<Int>, val initial: L
 internal class ParticleStep(
     val source: Int,
     val restart: FloatProgram?,
-    val updates: List<VectorProgram?>,
+    val updates: List<VectorProgram?>
 )
 
 internal fun Wire.particles(): ParticleSource {
@@ -28,7 +28,7 @@ internal fun Wire.particleStep(): ParticleStep {
 
 internal class ParticleRule(
     val source: Int, val min: Scalar, val max: Scalar, val test: VectorProgram?,
-    val first: List<VectorProgram?>, val second: List<VectorProgram?>,
+    val first: List<VectorProgram?>, val second: List<VectorProgram?>
 )
 
 private fun Wire.particleEquations(): List<VectorProgram?> = List(count(int(), 64)) {
@@ -65,7 +65,7 @@ internal class ParticleState(private val source: ParticleSource) {
     }
 
     private fun change(
-        index: Int, frame: Frame, equations: List<VectorProgram?>, first: Frame = frame, second: Frame = frame,
+        index: Int, frame: Frame, equations: List<VectorProgram?>, first: Frame = frame, second: Frame = frame
     ) {
         val state = states[index] ?: return
         var slot = 0

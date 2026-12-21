@@ -31,7 +31,7 @@ internal object AndroidOfficialRenderer : OfficialRenderer {
     override fun open(
         bytes: ByteArray,
         client: ExampleClient,
-        resolve: (String) -> ByteArray?,
+        resolve: (String) -> ByteArray?
     ): @Composable (Modifier, Boolean) -> Unit {
         val clock = GalleryClock()
         val document = try {
@@ -64,7 +64,7 @@ private class OfficialHost(
     private val document: RemoteDocument,
     private val client: ExampleClient,
     private val clock: GalleryClock,
-    private val resolver: RcResolver,
+    private val resolver: RcResolver
 ) : OfficialInput, CoreDocument.SoundEngine {
     private val core = document.document
     private val support = ComposeCustomSupport()
@@ -93,7 +93,7 @@ private class OfficialHost(
                         val child = (core.getComponent(80) as? RcDocLayout)?.childDocument
                         child?.remoteComposeState?.overrideInteger(output, next)
                         parent?.setNamedIntegerOverride("USER:count", next)
-                    },
+                    }
                 )
             }
         }
@@ -119,7 +119,7 @@ private class OfficialHost(
                         "weigh" -> if (value is FloatArray) client.showWeights(value)
                         "inspectNote" -> if (value is Int) playSound(value)
                     }
-                },
+                }
             )
         }
         SideEffect {

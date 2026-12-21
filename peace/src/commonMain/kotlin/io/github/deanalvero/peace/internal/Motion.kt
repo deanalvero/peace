@@ -2,24 +2,28 @@ package io.github.deanalvero.peace.internal
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
+import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -27,8 +31,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlin.math.round
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -126,31 +132,104 @@ internal fun Playback.Animations() {
     }
 }
 
+internal enum class Visibility { Visible, Invisible, Gone }
+
+internal fun visibility(value: Int): Visibility = when {
+    value == 1 || value >= 16 && value and 32 != 0 -> Visibility.Visible
+    value == 0 || value >= 16 && value and 16 != 0 -> Visibility.Gone
+    else -> Visibility.Invisible
+}
+
+internal fun Attribute.Animation.delay(entering: Boolean, motion: Boolean): Int {
+    val sequence = if (entering) enterSequence else exitSequence
+    return when {
+        motion && sequence == 1 -> millis
+        !motion && sequence == 2 -> motionMillis
+        else -> 0
+    }
+}
+
+private fun <T> Attribute.Animation.visual(entering: Boolean): FiniteAnimationSpec<T> {
+    val delay = delay(entering, false)
+    return if (millis == 0 && delay == 0) snap() else tween(millis, delay, easing(easing))
+}
+
+internal fun Attribute.Animation.enterTransition(branch: Boolean = false): EnterTransition {
+    val visual = when (enter) {
+        0, 1 -> if (branch) EnterTransition.None else fadeIn(visual(true))
+        2, 3 -> slideInHorizontally(visual(true)) { if (enter == 2) -it else it }
+        4, 5 -> slideInVertically(visual(true)) { if (enter == 4) -it else it }
+        else -> EnterTransition.None
+    }
+    val delay = delay(true, true)
+    if (branch || motionMillis == 0 && delay == 0) return visual
+    return visual + expandIn(
+        tween(motionMillis, delay, easing(motionEasing)), expandFrom = Alignment.TopStart, clip = false,
+    )
+}
+
+internal fun Attribute.Animation.exitTransition(branch: Boolean = false): ExitTransition {
+    val visual = when (exit) {
+        0, 1 -> if (branch) ExitTransition.None else fadeOut(visual(false))
+        2, 3 -> slideOutHorizontally(visual(false)) { if (exit == 2) -it else it }
+        4, 5 -> slideOutVertically(visual(false)) { if (exit == 4) -it else it }
+        else -> ExitTransition.None
+    }
+    val delay = delay(false, true)
+    if (branch || motionMillis == 0 && delay == 0) return visual
+    return visual + shrinkOut(
+        tween(motionMillis, delay, easing(motionEasing)), shrinkTowards = Alignment.TopStart, clip = false,
+    )
+}
+
 @Composable
-internal fun Attribute.Animation.Transition(visible: Boolean, content: @Composable () -> Unit) {
-    val curve = easing(easing)
-    val enterTransition = when (enter) {
-        2, 3 -> slideInHorizontally(tween(millis, easing = curve)) { if (enter == 2) it else -it }
-        4, 5 -> slideInVertically(tween(millis, easing = curve)) { if (enter == 4) it else -it }
-        7 -> scaleIn(tween(millis, easing = curve)) + fadeIn(tween(millis, easing = curve))
-        else -> fadeIn(tween(millis, easing = curve))
+internal fun Renderer.visibilityDraw(
+    node: Node,
+    spec: Attribute.Animation,
+    transition: Transition<EnterExitState>,
+): Modifier {
+    val progress = transition.animateFloat(
+        transitionSpec = { spec.visual(targetState == EnterExitState.Visible) },
+        label = "Visibility progress",
+    ) { if (it == EnterExitState.Visible) 1f else 0f }
+    if (transition.currentState == transition.targetState) return Modifier
+    val entering = transition.targetState == EnterExitState.Visible
+    return when (if (entering) spec.enter else spec.exit) {
+        6 -> Modifier.graphicsLayer {
+            alpha = progress.value.coerceIn(0f, 1f)
+            rotationZ = (1f - alpha) * if (entering) 360f else -360f
+        }
+        8 -> {
+            val id = if (entering) spec.enterFunction else spec.exitFunction
+            val function = player.scene.functions[id] ?: return Modifier
+            customVisibility(node, function, entering, progress)
+        }
+        else -> Modifier
     }
-    val exitTransition = when (exit) {
-        2, 3 -> slideOutHorizontally(tween(millis, easing = curve)) { if (exit == 2) -it else it }
-        4, 5 -> slideOutVertically(tween(millis, easing = curve)) { if (exit == 4) -it else it }
-        7 -> scaleOut(tween(millis, easing = curve)) + fadeOut(tween(millis, easing = curve))
-        else -> fadeOut(tween(millis, easing = curve))
-    }
-    AnimatedVisibility(visible, enter = enterTransition, exit = exitTransition) {
-        if (enter == 6 || exit == 6) {
-            val angle by transition.animateFloat(transitionSpec = { tween(millis, easing = curve) }) {
-                when (it) {
-                    EnterExitState.PreEnter -> if (enter == 6) -90f else 0f
-                    EnterExitState.PostExit -> if (exit == 6) 90f else 0f
-                    EnterExitState.Visible -> 0f
-                }
-            }
-            Box(Modifier.graphicsLayer { rotationZ = angle }) { content() }
-        } else content()
+}
+
+@Composable
+internal fun Renderer.AnimatedComponent(
+    node: Node,
+    spec: Attribute.Animation,
+    state: Visibility,
+    modifier: Modifier,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val visibility = updateTransition(state, label = "Component visibility")
+    val opacity = visibility.animateFloat(
+        transitionSpec = { spec.visual(targetState == Visibility.Visible) },
+        label = "Component opacity",
+    ) { if (it == Visibility.Visible) 1f else 0f }
+    val invisible = visibility.currentState == Visibility.Invisible || state == Visibility.Invisible
+    visibility.AnimatedVisibility(
+        visible = { it != Visibility.Gone },
+        modifier = modifier,
+        enter = remember(spec) { spec.enterTransition() },
+        exit = remember(spec) { spec.exitTransition() },
+    ) {
+        val drawing = visibilityDraw(node, spec, transition)
+        val effect = if (invisible) drawing.graphicsLayer { alpha = opacity.value.coerceIn(0f, 1f) } else drawing
+        content(if (state == Visibility.Visible) effect else effect.clearAndSetSemantics {})
     }
 }

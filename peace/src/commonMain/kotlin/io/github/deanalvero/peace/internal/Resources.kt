@@ -4,14 +4,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import io.github.deanalvero.peace.DiagnosticKind
 import io.github.deanalvero.peace.EmptyHost
 import io.github.deanalvero.peace.PlayerDiagnostic
+import io.github.deanalvero.peace.RcFeatureDocumentScope
 import io.github.deanalvero.peace.RemotePlayerHost
-import io.github.deanalvero.peace.RemoteSensor
-import kotlinx.coroutines.delay
 import kotlin.time.Instant
+import kotlinx.coroutines.delay
 
 internal class FontResource(val type: Int, val bytes: ByteArray)
 internal class ThemeResource(val group: Int, val light: Int, val dark: Int, val day: Int, val night: Int)
@@ -35,11 +36,20 @@ internal fun Renderer.Resources() {
         }
     }
     SideEffect { player.properties.callbacks = callbacks.value }
-    for (id in scene.systemIds) {
-        if (id in 17..26) {
-            val reading = host.sensor(RemoteSensor.entries[id - 17])?.takeIf(Float::isFinite)
-            SideEffect { player.publish(id, reading) }
-        }
+    val selected = features
+    DisposableEffect(player, selected) {
+        player.selectedFeatures = selected
+        onDispose { player.selectedFeatures = null }
+    }
+    val scope = remember(player, host, trustedContent) { RcFeatureDocumentScope(player, host, trustedContent) }
+    for (feature in selected.features) {
+        key(feature.key, feature) { feature.Install(scope) }
+    }
+    if (featureOverride != null) LaunchedEffect(player, selected, host) {
+        val unsupported = selected.unsupportedOpcodes(scene.header.profiles)
+        if (unsupported.isNotEmpty()) host.report(
+            DiagnosticKind.Unsupported, "Unclaimed profile operations: $unsupported",
+        )
     }
     for (id in scene.definitions.keys) {
         when (val data = player.data(id)) {
@@ -64,7 +74,7 @@ internal fun Renderer.Resources() {
         for (notice in scene.notices) host.diagnostic(notice)
         player.dispatch(scene.startup, callbacks.value)
     }
-    if (!player.manual && (NOW in scene.systemIds || scene.wakes.isNotEmpty())) {
+    if (!player.manual && scene.wakes.isNotEmpty()) {
         LaunchedEffect(player, player.revision) {
             while (true) {
                 if (player.manual) return@LaunchedEffect

@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -17,6 +18,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.layout.Layout as ComposeLayout
 import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -25,7 +27,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
-import androidx.compose.ui.layout.Layout as ComposeLayout
 
 internal fun Wire.marquee(): Attribute.Marquee {
     val iterations = int()
@@ -78,14 +79,19 @@ private fun Renderer.Alternative(container: Node, selected: Node) {
     } else {
         val duration = animation.motionMillis.takeIf { it > 0 } ?: animation.millis
         val spec = tween<Float>(duration, easing = easing(animation.motionEasing))
+        val selection = updateTransition(selected, label = "Remote layout branch")
+        val paired = remember(selection.currentState, selected) {
+            if (selection.currentState === selected) emptySet()
+            else selection.currentState.transitionIds().intersect(selected.transitionIds())
+        }
         SharedTransitionLayout {
             val scope = this
-            AnimatedContent(
-                targetState = selected,
+            selection.AnimatedContent(
                 transitionSpec = { fadeIn(spec) togetherWith fadeOut(spec) },
                 contentAlignment = BiasAbsoluteAlignment(bias(container.horizontal, 3), bias(container.vertical, 5)),
             ) { child ->
-                copy(transition = ElementTransition(scope, this, animation)).Component(child, Modifier)
+                val branch = ElementTransition(scope, this, animation, child, paired)
+                copy(transition = branch).Component(child, Modifier)
             }
         }
     }
@@ -106,9 +112,8 @@ internal fun chooseFit(
 }
 
 private fun Renderer.candidates(node: Node) = node.content.children.filter { child ->
-    val visibility = child.content.modifiers.filterIsInstance<Attribute.Visibility>().lastOrNull()
-    val flag = visibility?.let { player.int(it.id, 1) } ?: 1
-    flag != 0 && flag and 16 == 0
+    val rule = child.content.modifiers.lastOrNull { it is Attribute.Visibility } as? Attribute.Visibility
+    rule == null || visibility(player.int(rule.id, 1)) != Visibility.Gone
 }
 
 private fun Renderer.priority(node: Node, column: Boolean): Float {
@@ -260,13 +265,41 @@ internal fun Renderer.Collapsible(node: Node, modifier: Modifier, gap: Dp) {
     }
 }
 
+private fun Node.transitionIds(): Set<Int> = buildSet {
+    fun visit(node: Node) {
+        val id = node.transitionId
+        if (id != null) add(id)
+        if (node.layout != Layout.State && node.layout != Layout.FitBox) node.content.children.forEach(::visit)
+    }
+    visit(this@transitionIds)
+}
+
+internal val Node.transitionId: Int?
+    get() = animationId.takeUnless { it == -1 || it == 0 }
+        ?: content.animation?.id?.takeUnless { it == -1 || it == 0 }
+
 internal class ElementTransition(
     private val shared: SharedTransitionScope,
     private val visibility: AnimatedVisibilityScope,
     private val spec: Attribute.Animation,
+    private val root: Node,
+    private val paired: Set<Int>,
 ) {
     @Composable
-    fun modifier(id: Int): Modifier = with(shared) {
+    fun decoration(renderer: Renderer, node: Node): Modifier {
+        val id = node.transitionId
+        val sharedBounds = if (id == null) Modifier else modifier(id)
+        val own = node.content.animation ?: return sharedBounds
+        if (own.id == 0 || own.enter <= 1 && own.exit <= 1 || id in paired) return sharedBounds
+        if (node !== root && node.content.modifiers.any { it is Attribute.Visibility }) return sharedBounds
+        val enter = remember(own) { own.enterTransition(branch = true) }
+        val exit = remember(own) { own.exitTransition(branch = true) }
+        val visual = renderer.visibilityDraw(node, own, visibility.transition)
+        return with(visibility) { sharedBounds.animateEnterExit(enter, exit).then(visual) }
+    }
+
+    @Composable
+    private fun modifier(id: Int): Modifier = with(shared) {
         Modifier.sharedBounds(
             rememberSharedContentState(id), visibility,
             boundsTransform = { _, _ -> tween(spec.motionMillis, easing = easing(spec.motionEasing)) },

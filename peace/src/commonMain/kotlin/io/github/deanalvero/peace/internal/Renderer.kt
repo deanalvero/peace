@@ -22,14 +22,17 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
@@ -37,9 +40,8 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LastBaseline
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -57,6 +59,7 @@ import io.github.deanalvero.peace.CustomComponentScope
 import io.github.deanalvero.peace.CustomPluginRegistry
 import io.github.deanalvero.peace.DiagnosticKind
 import io.github.deanalvero.peace.LocalCustomComponent
+import io.github.deanalvero.peace.RcPlayerFeatureSet
 import io.github.deanalvero.peace.RemotePlayerHost
 import io.github.deanalvero.peace.TypefaceResolver
 
@@ -98,10 +101,14 @@ internal data class Renderer(
     val hostCallbacks: State<Callbacks> = callbacks,
     val input: Node? = null,
     val probe: Boolean = false,
+    val interactive: Boolean = true,
     val repeats: Int = 1,
     val transition: ElementTransition? = null,
     val inheritedAnimation: Attribute.Animation? = null,
+    val featureOverride: RcPlayerFeatureSet? = null,
 ) {
+    val features: RcPlayerFeatureSet get() = featureOverride ?: player.defaultFeatures
+
     fun dimension(value: Scalar, inDp: Boolean = player.scene.header.densityMode == 2): Dp {
         val raw = player.number(value)
         return (if (inDp) raw else raw / density.density).coerceIn(-8192f, 8192f).dp
@@ -111,7 +118,9 @@ internal data class Renderer(
     fun Document(modifier: Modifier) {
         val scene = player.scene
         Resources()
-        player.ClockVariables()
+        val particles = (Op.ParticleLoop.code in scene.operations || Op.ParticleCompare.code in scene.operations) &&
+            features.features.any { Op.ParticleLoop.code in it.opcodes || Op.ParticleCompare.code in it.opcodes }
+        val clock = player.ClockVariables(particles)
         if (!host.reduceMotion) player.Animations()
         Images()
         SideEffect { player.updateDensity(density.density, density.fontScale) }
@@ -120,7 +129,7 @@ internal data class Renderer(
             modifier.semantics { contentDescription = description }
         } else modifier
         val bounds = if (debug) outer.border(1.dp, Color(0xAAEC407A)) else outer
-        Box(bounds.clipToBounds().onPlaced { placement.root = it }.onSizeChanged { player.updateSize(it.width, it.height) }) {
+        Box(bounds.inspectRoot(player).then(clock).clipToBounds().onPlaced { placement.root = it }.onSizeChanged { player.updateSize(it.width, it.height) }) {
             val viewport = when (scene.behavior?.scroll) {
                 1 -> Modifier.horizontalScroll(rememberScrollState())
                 2 -> Modifier.verticalScroll(rememberScrollState())
@@ -139,7 +148,7 @@ internal data class Renderer(
         for (child in group.children) {
             Component(child, parentData(child))
         }
-        if (!probe) for (area in group.areas) Area(area)
+        if (!probe && interactive) for (area in group.areas) Area(area)
     }
 
     fun weight(child: Node, width: Boolean): Float {
@@ -175,16 +184,23 @@ internal data class Renderer(
             }
             return
         }
-        val visibility = group.modifiers.filterIsInstance<Attribute.Visibility>().lastOrNull()
-        val flag = visibility?.let { player.int(it.id, 1) } ?: 1
-        val removed = flag == 0 || flag and 16 != 0
-        val visible = flag == 1 || flag and 32 != 0
+        val rule = group.modifiers.lastOrNull { it is Attribute.Visibility } as? Attribute.Visibility
+        val state = if (rule == null) Visibility.Visible else remember(player, rule) {
+            derivedStateOf(structuralEqualityPolicy()) { visibility(player.int(rule.id, 1)) }
+        }.value
         val animation = group.animation ?: inheritedAnimation
-        val renderer = if (animation == inheritedAnimation) this else copy(inheritedAnimation = animation)
-        if (!host.reduceMotion && !probe && animation != null && animation.id != 0 && visibility != null) {
-            animation.Transition(!removed && visible) { renderer.Content(node, start, true) }
-        } else if (!removed) {
-            renderer.Content(node, start, visible)
+        val enabled = interactive && state == Visibility.Visible
+        val renderer = if (animation == inheritedAnimation && interactive == enabled) {
+            this
+        } else {
+            copy(inheritedAnimation = animation, interactive = enabled)
+        }
+        if (!host.reduceMotion && !probe && animation != null && animation.id != 0 && rule != null) {
+            renderer.AnimatedComponent(node, animation, state, start) { effect ->
+                renderer.Content(node, effect, true)
+            }
+        } else if (state != Visibility.Gone) {
+            renderer.Content(node, start, state == Visibility.Visible)
         }
     }
 
@@ -193,16 +209,13 @@ internal data class Renderer(
     private fun Content(node: Node, start: Modifier, visible: Boolean) {
         val group = node.content
         val base = if (debug) start.border(1.dp, Color(0xAAEC407A)) else start
-        val animationId = node.animationId.takeUnless { it == -1 || it == 0 }
-            ?: group.animation?.id
-        val shared = if (probe || animationId == null || animationId == -1 || animationId == 0) null
-        else transition?.modifier(animationId)
-        val decorated = base.then(shared ?: Modifier).then(measurements(node))
+        val shared = if (probe) null else transition?.decoration(this, node)
+        val decorated = base.inspectComponent(player, node).then(shared ?: Modifier).then(measurements(node))
         if (node.layout == Layout.Custom && customSupport != null) {
             Custom(node, customSupport, decorated, visible)
             return
         }
-        val modifier = attributes(decorated, group, visible)
+        val modifier = attributes(decorated, group, visible).inspectComponent(player, node, content = true)
         val gap = dimension(node.gap).coerceAtLeast(0.dp)
         when (node.layout) {
             Layout.Root, Layout.Box, Layout.Canvas -> {
@@ -269,7 +282,7 @@ internal data class Renderer(
         val plugin = registry?.get(config)
         val delegates = plugin?.handlesClick == true
         val scope = remember(this, node, visible, delegates) {
-            CustomComponentScope(player, node, callbacks, probe, visible, delegates) { child, modifier ->
+            CustomComponentScope(player, node, callbacks, probe, visible && interactive, delegates) { child, modifier ->
                 Component(child, modifier)
             }
         }
@@ -284,6 +297,7 @@ internal data class Renderer(
                 val fixed = if (probe) plugin?.probeSize else null
                 val modifier: @Composable (Boolean) -> Modifier = { delegated ->
                     val layout = attributes(base, group, visible, custom = true, delegatesClick = delegated)
+                        .inspectComponent(player, node, content = true)
                         .boundedCustomLayout()
                     if (probe) layout.focusProperties { canFocus = false } else layout
                 }

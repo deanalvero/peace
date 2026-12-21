@@ -7,20 +7,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntSize
 import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.DiagnosticKind
 import io.github.deanalvero.peace.EmptyHost
+import io.github.deanalvero.peace.MatrixFeature
+import io.github.deanalvero.peace.RcPlayerFeatureSet
+import io.github.deanalvero.peace.RcPlayerFeatures
 import io.github.deanalvero.peace.RemotePlayerHost
+import io.github.deanalvero.peace.SoundFeature
 import io.github.deanalvero.peace.StateUpdater
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.coroutines.flow.MutableStateFlow
 
 internal abstract class Variables {
     abstract val scene: Scene
+    open val matrixEnabled: Boolean get() = true
+    open fun impulseExpired(end: Float): Boolean = false
     abstract fun raw(id: Int): Any?
 
     protected open fun evaluation(): Values = Values(this)
@@ -45,6 +52,8 @@ internal class StateSlots<K, V : Any> {
     private val entries = mutableMapOf<K, MutableState<V?>>()
 
     private fun slot(key: K) = entries.getOrPut(key) { mutableStateOf(null) }
+
+    fun peek(key: K): V? = entries[key]?.value
 
     operator fun get(key: K): V? = slot(key).value
 
@@ -75,6 +84,14 @@ internal class Playback(
     var host: RemotePlayerHost = EmptyHost
         get() = parent?.host ?: field
     override val scene = document.scene
+    val defaultFeatures: RcPlayerFeatureSet by lazy {
+        parent?.defaultFeatures ?: RcPlayerFeatures.forProfiles(document.profiles)
+    }
+    var selectedFeatures by mutableStateOf<RcPlayerFeatureSet?>(null)
+    private val features: RcPlayerFeatureSet? get() = parent?.features ?: selectedFeatures
+    override val matrixEnabled: Boolean get() = features?.features?.contains(MatrixFeature) != false
+    var drawInspections: MutableList<DrawInspection>? = null
+    val timeReads = if (parent == null) scene.clockReads() else null
     val componentSizes = StateSlots<Int, IntSize>()
     val imageRequests by lazy {
         scene.definitions.filterValues { it is ImageSource }.mapValues { MutableStateFlow(false) }
@@ -85,10 +102,24 @@ internal class Playback(
         }.toMap().toMutableMap()
     }
 
+    private var scopedPixels = 0
+
+    fun reserveBuffer(width: Int, height: Int, previous: Int): Boolean {
+        if (width !in 1..4096 || height !in 1..4096 || width * height > 8_388_608) return false
+        val total = scopedPixels - previous + width * height
+        if (pixels.values.sum() + total > 16_777_216) return false
+        scopedPixels = total
+        return true
+    }
+
+    fun releaseBuffer(pixels: Int) {
+        scopedPixels -= pixels
+    }
+
     fun reserveImage(id: Int, width: Int, height: Int): Boolean {
         if (width !in 1..4096 || height !in 1..4096 || width * height > 8_388_608) return false
         val size = width * height
-        if (pixels.values.sum() - (pixels[id] ?: 0) + size > 16_777_216) return false
+        if (scopedPixels + pixels.values.sum() - (pixels[id] ?: 0) + size > 16_777_216) return false
         pixels[id] = size
         return true
     }
@@ -119,6 +150,8 @@ internal class Playback(
             startClockMillis = now.toEpochMilliseconds()
             publish(LOADED, startClockMillis)
             publish(NOW, startClockMillis)
+            if (30 in scene.systemIds) publish(30, 0f)
+            if (31 in scene.systemIds) publish(31, 0f)
             updateTime(now)
         } else {
             startClockMillis = parent.startClockMillis
@@ -127,6 +160,14 @@ internal class Playback(
     }
 
     val properties: ComponentProperties = parent?.properties ?: ComponentProperties(this)
+
+    override fun impulseExpired(end: Float): Boolean {
+        if (parent != null) return parent.impulseExpired(end)
+        if (manual || overrides[30] != null) return false
+        return Snapshot.withoutReadObservation { (system[30] as? Float ?: 0f) > end }
+    }
+
+    fun systemValue(id: Int): Any? = system[id] ?: parent?.systemValue(id)
 
     fun publish(id: Int, value: Any?) {
         system[id] = value
@@ -149,7 +190,7 @@ internal class Playback(
 
     fun setTime(time: PlaybackTime?) {
         if (manualTime == time) return
-        val previous = manualTime?.elapsed ?: number(Scalar.reference(30))
+        val previous = manualTime?.elapsed ?: (peek(30) as? Float ?: 0f)
         manualTime = time
         if (time != null) {
             publish(31, (time.elapsed - previous).coerceAtLeast(0f))
@@ -194,14 +235,19 @@ internal class Playback(
         return (overrides[id] as? Number)?.toFloat()?.takeIf { it.isFinite() }
     }
 
+    fun peek(id: Int): Any? = overrides.peek(id) ?: animated.peek(id)?.value ?: system.peek(id)
+        ?: locals[id] ?: parent?.peek(id) ?: canvasData.peek(id) ?: scene.defaults[id]
+
     override fun raw(id: Int): Any? = overrides[id] ?: animated[id]?.value
-        ?: system[id] ?: locals[id] ?: parent?.raw(id)
+        ?: system[id]?.also { timeReads?.read(id) } ?: locals[id] ?: parent?.raw(id)
         ?: data(id).also { if (it is ImageSource) imageRequests[id]?.value = true }
 
     fun forCanvas(width: Float, height: Float): Variables {
         if (7 !in scene.systemIds && 8 !in scene.systemIds) return this
         return object : Variables() {
             override val scene = this@Playback.scene
+            override val matrixEnabled get() = this@Playback.matrixEnabled
+            override fun impulseExpired(end: Float) = this@Playback.impulseExpired(end)
             override fun raw(id: Int): Any? = when (id) {
                 7 -> width
                 8 -> height
@@ -229,6 +275,7 @@ internal class Playback(
                     }
                     is Action.Haptic -> host.haptic(action.type)
                     is Action.Play -> {
+                        if (features?.features?.contains(SoundFeature.Default) == false) continue
                         val data = (value(action.id) as? SoundResource)?.bytes ?: byteArrayOf()
                         val sound = scene.sounds[action.id]
                         host.sound(

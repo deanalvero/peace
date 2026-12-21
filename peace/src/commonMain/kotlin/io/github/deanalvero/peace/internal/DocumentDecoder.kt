@@ -24,6 +24,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
     private val sounds = mutableMapOf<Int, SoundSettings>()
     private val templates = mutableMapOf<Int, Template>()
     private val references = mutableMapOf<Int, Group>()
+    private val transitionIds = mutableSetOf<Int>()
     private val functions = mutableMapOf<Int, FunctionBody>()
     private var blocks = emptyMap<Int, Group>()
     private var expanded = 0
@@ -46,18 +47,20 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
         val owners = mutableMapOf<Int, Int>()
         val deferred = mutableMapOf<Int, Any>()
         var remaining = 20_000
-        fun validate(group: Group, owner: Int, depth: Int) {
+        fun validate(group: Group, owner: Int?, depth: Int) {
             checkDepth(depth)
             remaining -= group.drawing.size + group.children.size + group.areas.size + group.modifiers.size + group.bindings.size + group.deferred.size
             if (remaining < 0) wire.fail("Expanded operation limit exceeded")
-            deferred.putAll(group.deferred)
+            if (owner != null) deferred.putAll(group.deferred)
             var targets = 0
             for (command in group.drawing) {
                 when (command) {
                     is DrawOp.Target -> {
                         targets += if (command.id == 0) -1 else 1
                         if (targets !in 0..32) wire.fail("Invalid offscreen target nesting")
-                        if (command.id != 0) owners[command.id] = if (command.mode and 2 == 0) owner else command.color
+                        if (owner != null && command.id != 0) {
+                            owners[command.id] = if (command.mode and 2 == 0) owner else command.color
+                        }
                     }
                     is DrawOp.Run -> validate(command.program.body, owner, depth + 1)
                     is DrawOp.Compare -> validate(command.body, owner, depth + 1)
@@ -66,14 +69,16 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                 }
             }
             if (targets != 0) wire.fail("Unclosed offscreen target")
-            for (value in group.bindings) {
+            if (owner != null) for (value in group.bindings) {
                 measurements += if (owner == 0) value else value.copy(component = owner)
             }
             group.canvas?.let { validate(it, owner, depth + 1) }
             group.legacyCanvas?.let { validate(it, owner, depth + 1) }
-            for (child in group.children) validate(child.content, child.id, depth + 1)
+            for (child in group.children) validate(child.content, owner?.let { child.id }, depth + 1)
         }
         validate(root, 0, 0)
+        val transitions = transitionIds.mapNotNull { id -> functions[id]?.let { id to it } }.toMap()
+        for (function in transitions.values) validate(function.program.body, null, 0)
         val definitions = if (deferred.isEmpty()) defaults else defaults + deferred
         for ((id, source) in definitions) {
             if (source is ImageSource && source.componentSized && source.componentId != 0) {
@@ -82,7 +87,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
         }
         return Scene(
             header, root, defaults, names, styles, description,
-            behavior, wire.systemIds, measurements, root.effects, notices, wakes, sounds, mappings, owners, wire.counts, definitions,
+            behavior, wire.systemIds, measurements, root.effects, notices, wakes, sounds, mappings, owners, wire.counts, definitions, transitions,
         )
     }
 
@@ -383,19 +388,19 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                     val duration = Float.fromBits(int())
                     if (duration !in 0f..3_600_000f) fail("Invalid visibility duration")
                     val curve = int()
-                    val enter = int() and 255
-                    val exit = int() and 255
+                    val packedEnter = int()
+                    val packedExit = int()
+                    val enter = packedEnter and 255
+                    val exit = packedExit and 255
                     if (enter > 8 || exit > 8) fail("Invalid visibility transition")
-                    if (enter == 7 || exit == 7) {
-                        notices += PlayerDiagnostic(DiagnosticKind.Unsupported, "Particle transitions use scale and fade", id = animationId)
-                    }
-                    if (enter == 8 || exit == 8) {
-                        id()
-                        id()
-                        notices += PlayerDiagnostic(DiagnosticKind.Unsupported, "Custom transitions use a fade", id = animationId)
-                    }
+                    val custom = enter == 8 || exit == 8
+                    val enterFunction = if (custom) id() else -1
+                    val exitFunction = if (custom) id() else -1
+                    if (enter == 8 && enterFunction != -1) transitionIds += enterFunction
+                    if (exit == 8 && exitFunction != -1) transitionIds += exitFunction
                     modifiers += Attribute.Animation(
                         duration.toInt(), curve, enter, exit, motion.toInt(), motionEasing, animationId,
+                        packedEnter ushr 8 and 255, packedExit ushr 8 and 255, enterFunction, exitFunction,
                     )
                 }
                 Op.PathClipModifier -> modifiers += Attribute.PathClip(id())

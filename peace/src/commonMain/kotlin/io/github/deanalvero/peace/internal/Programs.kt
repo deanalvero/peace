@@ -61,8 +61,12 @@ internal fun Variables.iterations(rule: Control, limit: Int = 1024): Sequence<Ma
             }
         }
         is Control.Impulse -> {
-            val time = number(Scalar.reference(30)) - number(rule.start)
-            if (time >= 0f && time <= number(rule.duration)) yield(emptyMap())
+            val start = number(rule.start)
+            val duration = number(rule.duration)
+            if (!impulseExpired(start + duration)) {
+                val elapsed = number(Scalar.reference(30)) - start
+                if (elapsed in 0f..duration) yield(emptyMap())
+            }
         }
         Control.Once, Control.Process -> yield(emptyMap())
     }
@@ -70,6 +74,8 @@ internal fun Variables.iterations(rule: Control, limit: Int = 1024): Sequence<Ma
 
 internal class Frame(private val base: Variables, private val local: Map<Int, Any> = emptyMap()) : Variables() {
     override val scene get() = base.scene
+    override val matrixEnabled get() = base.matrixEnabled
+    override fun impulseExpired(end: Float) = base.impulseExpired(end)
     private val written = mutableMapOf<Int, Any>()
     val outputs: Map<Int, Any> get() = written
     private var pass: Values? = null
@@ -86,6 +92,9 @@ internal class Frame(private val base: Variables, private val local: Map<Int, An
     }
 
     override fun raw(id: Int): Any? = outputs[id] ?: local[id] ?: base.raw(id)
+
+    fun imageSource(id: Int): ImageSource? = local[id] as? ImageSource
+        ?: (base as? Frame)?.imageSource(id) ?: scene.definitions[id] as? ImageSource
 
     fun update(edit: ListEdit) {
         val list = value(edit.list) as? FloatList ?: return
@@ -124,6 +133,8 @@ internal class ProgramResult(
         var carried: Float? = null
         val scope = object : Variables() {
             override val scene get() = values.variables.scene
+            override val matrixEnabled get() = values.variables.matrixEnabled
+            override fun impulseExpired(end: Float) = values.variables.impulseExpired(end)
             override fun raw(id: Int) = if (id == this@ProgramResult.id) carried ?: fallback else values.get(id)
         }
         val iterations = scope.iterations(program.rule)

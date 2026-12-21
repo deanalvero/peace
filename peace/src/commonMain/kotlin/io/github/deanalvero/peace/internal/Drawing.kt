@@ -2,7 +2,10 @@ package io.github.deanalvero.peace.internal
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -19,13 +22,15 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.draw
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextMeasurer
@@ -37,7 +42,11 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.Density
 import io.github.deanalvero.peace.DiagnosticKind
+import io.github.deanalvero.peace.RcFeatureDrawScope
+import io.github.deanalvero.peace.RcFeatureOperation
 import kotlin.math.atan2
+import kotlin.math.ceil
+import kotlin.math.floor
 
 private class BrushState(renderer: Renderer) {
     val support = PaintSupport(renderer)
@@ -102,7 +111,7 @@ private class BrushState(renderer: Renderer) {
     }
 }
 
-private class History {
+private class History(val inspection: DrawInspection? = null) {
     var reportedLimit = false
     var initialized = false
 
@@ -123,7 +132,8 @@ private class History {
 internal fun Renderer.Background(group: Group, modifier: Modifier) {
     if (group.drawing.isEmpty() && group.deferred.isEmpty()) return
     val measurer = rememberTextMeasurer()
-    val history = remember(player, player.revision, group) { History() }
+    val inspection = player.inspectDraw(group)
+    val history = remember(player, player.revision, group, inspection) { History(inspection) }
     if (!probe && group.drawing.any { it is DrawOp.Measure }) {
         val brush = BrushState(this)
         val frame = Frame(player).apply { beginPass() }
@@ -149,7 +159,8 @@ internal fun Renderer.Background(group: Group, modifier: Modifier) {
 @Composable
 internal fun Renderer.drawContentModifier(group: Group, left: Int, top: Int): Modifier {
     val measurer = rememberTextMeasurer()
-    val history = remember(player, player.revision, group) { History() }
+    val inspection = player.inspectDraw(group)
+    val history = remember(player, player.revision, group, inspection) { History(inspection) }
     return Modifier.drawWithContent {
         val frame = history.prepare(this@drawContentModifier, group, size)
         val x = left.toFloat()
@@ -162,17 +173,76 @@ internal fun Renderer.drawContentModifier(group: Group, left: Int, top: Int): Mo
     }
 }
 
+private class VisibilityBuffers(private val player: Playback) {
+    private val targets = mutableMapOf<Int, ImageBitmap>()
+
+    fun target(id: Int, source: ImageSource, size: Size): ImageBitmap? {
+        val width = if (source.componentSized) size.width.toInt() else source.width
+        val height = if (source.componentSized) size.height.toInt() else source.height
+        val previous = targets[id]
+        if (previous != null && previous.width == width && previous.height == height) return previous
+        val pixels = previous?.let { it.width * it.height } ?: 0
+        if (!player.reserveBuffer(width, height, pixels)) return null
+        return ImageBitmap(width, height).also { targets[id] = it }
+    }
+
+    fun release() {
+        for (image in targets.values) player.releaseBuffer(image.width * image.height)
+        targets.clear()
+    }
+}
+
+@Composable
+internal fun Renderer.customVisibility(
+    node: Node,
+    function: FunctionBody,
+    entering: Boolean,
+    progress: State<Float>,
+): Modifier {
+    val program = function.program
+    val measurer = rememberTextMeasurer()
+    val history = remember(player, player.revision, node, function) { History() }
+    val position = remember(node) { mutableStateOf(Offset.Zero) }
+    val buffers = remember(history) { VisibilityBuffers(player) }
+    DisposableEffect(buffers) { onDispose { buffers.release() } }
+    return Modifier.onPlaced { position.value = it.positionInParent() }.drawWithContent {
+        val visible = progress.value.coerceIn(0f, 1f)
+        if (visible <= 0.0001f) return@drawWithContent
+        val origin = position.value
+        val x = floor(origin.x)
+        val y = floor(origin.y)
+        val width = ceil(origin.x - x + size.width)
+        val height = ceil(origin.y - y + size.height)
+        val arguments = listOf(if (entering) visible else 1f - visible, width, height, x, y, node.id)
+        val frame = program.bind(player.forCanvas(width, height), function.arguments.zip(arguments).toMap())
+        val painter = Painter(this@customVisibility, history, measurer, buffers, Size(width, height)) { offscreen ->
+            val offset = if (offscreen) origin - Offset(x, y) else origin
+            translate(offset.x, offset.y) { this@drawWithContent.drawContent() }
+        }
+        translate(-origin.x, -origin.y) {
+            painter.render(this, program.body.drawing, frame)
+        }
+    }
+}
+
 private class Painter(
     val renderer: Renderer,
     val history: History,
     val measurer: TextMeasurer,
-    val content: () -> Unit = {},
+    private val buffers: VisibilityBuffers? = null,
+    private val bounds: Size = Size.Zero,
+    val content: DrawScope.(Boolean) -> Unit = {},
 ) {
     private var remaining = 40_000
     private val brush = BrushState(renderer)
     private val spatial by lazy { Scene3D() }
     private var active = true
     private val targets = mutableSetOf<Int>()
+
+    private fun DrawScope.feature(op: Op, id: Int, values: Frame, paint: () -> Unit) {
+        val scope = RcFeatureDrawScope(this, renderer.player, values, paint)
+        renderer.features.paint(RcFeatureOperation(op.code, id), scope)
+    }
 
     private fun reportLimit() {
         if (!history.reportedLimit) {
@@ -183,6 +253,8 @@ private class Painter(
 
     fun render(scope: DrawScope, commands: List<DrawOp>, values: Frame, level: Int = 0): Unit = with(scope) {
         if (level >= 32 || remaining <= 0) return@with reportLimit()
+        val executed = history.inspection?.executed
+        if (level == 0) executed?.clear()
         var depth = 0
         val canvas = drawContext.canvas
         canvas.save()
@@ -206,11 +278,22 @@ private class Painter(
                         if (item is DrawOp.Target) nested += if (item.id == 0) -1 else 1
                     }
                     if (!active || nested != 0 || op.id in targets) continue
-                    val target = values.value(op.id) as? ImageBitmap ?: continue
-                    val definition = values.scene.definitions[op.id] as? ImageSource ?: continue
+                    val definition = values.imageSource(op.id) ?: continue
                     if (definition.rawType != -1) continue
+                    val target = if (buffers == null) {
+                        values.value(op.id) as? ImageBitmap ?: continue
+                    } else {
+                        val image = buffers.target(op.id, definition, bounds)
+                        if (image == null) {
+                            reportLimit()
+                            continue
+                        }
+                        values[op.id] = image
+                        image
+                    }
+                    executed?.add(op)
                     targets += op.id
-                    CanvasDrawScope().draw(
+                    scope.draw(
                         this, layoutDirection, androidx.compose.ui.graphics.Canvas(target),
                         Size(target.width.toFloat(), target.height.toFloat()),
                     ) {
@@ -221,27 +304,33 @@ private class Painter(
                     continue
                 }
                 if (!active) continue
+                if (executed != null && op !is DrawOp.Target) executed.add(op)
                 when (op) {
                     is DrawOp.Target, is DrawOp.Theme -> Unit
-                    DrawOp.Content -> content()
+                    DrawOp.Content -> content(targets.isNotEmpty())
                     is DrawOp.Run -> run(scope, op.program, values, level)
                     is Spatial -> spatial.apply(op, values, scope, brush.color, brush.alpha) { cost ->
                         remaining -= cost
                         remaining >= 0
                     }
-                    is DrawOp.Mesh -> mesh2D(op, values, brush.color, brush.alpha) { cost ->
-                        remaining -= cost
-                        remaining >= 0
+                    is DrawOp.Mesh -> {
+                        val code = if (op.matrix == null) Op.DrawMesh else Op.MatrixMesh
+                        feature(code, op.id, values) {
+                            mesh2D(op, values, brush.color, brush.alpha) { cost ->
+                                remaining -= cost
+                                remaining >= 0
+                            }
+                        }
                     }
-                    is DrawOp.Compare -> {
-                        val source = values.value(op.rule.source) as? ParticleSource ?: continue
+                    is DrawOp.Compare -> feature(Op.ParticleCompare, op.rule.source, values) {
+                        val source = values.value(op.rule.source) as? ParticleSource ?: return@feature
                         val state = history.particles.getOrPut(source) { ParticleState(source) }
                         state.compare(values, op.rule, { --remaining >= 0 }) { frame ->
                             render(scope, op.body.drawing, frame, level + 1)
                         }
                     }
-                    is DrawOp.Simulate -> {
-                        val source = values.value(op.step.source) as? ParticleSource ?: continue
+                    is DrawOp.Simulate -> feature(Op.ParticleLoop, op.step.source, values) {
+                        val source = values.value(op.step.source) as? ParticleSource ?: return@feature
                         val state = history.particles.getOrPut(source) { ParticleState(source) }
                         state.advance(values, op.step, { --remaining >= 0 }) { frame ->
                             render(scope, op.body.drawing, frame, level + 1)
@@ -279,8 +368,8 @@ private class Painter(
                             }
                         }
                     }
-                    is DrawOp.PathMatrix -> {
-                        val curve = values.measurePath(op.path) ?: continue
+                    is DrawOp.PathMatrix -> feature(Op.MatrixPath, op.path, values) {
+                        val curve = values.measurePath(op.path) ?: return@feature
                         val distance = values.number(op.percent).coerceIn(0f, 1f) * curve.length
                         val tangent = curve.getTangent(distance)
                         val point = curve.getPosition(distance)

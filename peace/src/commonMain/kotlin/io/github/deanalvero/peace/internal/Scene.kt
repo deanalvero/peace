@@ -46,6 +46,7 @@ internal data class Scene(
     val bufferOwners: Map<Int, Int> = emptyMap(),
     val operations: Map<Int, Int> = emptyMap(),
     val definitions: Map<Int, Any> = defaults,
+    val functions: Map<Int, FunctionBody> = emptyMap(),
 ) {
     val scrollVariables: Set<Int> by lazy {
         buildSet {
@@ -172,6 +173,8 @@ internal sealed interface Attribute {
     data class Animation(
         val millis: Int, val easing: Int, val enter: Int, val exit: Int,
         val motionMillis: Int = millis, val motionEasing: Int = easing, val id: Int = -1,
+        val enterSequence: Int = 0, val exitSequence: Int = 0,
+        val enterFunction: Int = -1, val exitFunction: Int = -1,
     ) : Attribute
     data class Priority(val vertical: Boolean, val value: Scalar) : Attribute
     data class Marquee(

@@ -58,6 +58,7 @@ internal fun Wire.matrix(expression: Boolean): Formula {
         available = 0
     }
     return Formula { values ->
+        if (!values.variables.matrixEnabled) return@Formula 0f
         val stack = mutableListOf(identity())
         for ((index, token) in tokens.withIndex()) {
             val code = (token.variable ?: 0) - MATRIX_OP
@@ -115,6 +116,7 @@ internal fun Wire.vector(defaults: MutableMap<Int, Any>) {
     if (inputs.isEmpty() || targets.isEmpty()) fail("Empty vector")
     for ((row, target) in targets.withIndex()) {
         defaults[target] = Formula { values ->
+            if (!values.variables.matrixEnabled) return@Formula 0f
             val a = values.get(matrix) as? FloatArray ?: return@Formula 0f
             fun dot(r: Int): Float {
                 var sum = if (inputs.size < 4 || !perspective) a[r * 4 + 3] else 0f

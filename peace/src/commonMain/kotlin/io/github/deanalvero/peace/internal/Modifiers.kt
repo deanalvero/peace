@@ -71,7 +71,7 @@ internal fun Renderer.attributes(
     delegatesClick: Boolean = false,
 ): Modifier {
     val modifiers = group.modifiers
-    val enabled = !probe && visible && modifiers.none { it is Attribute.Semantics && !it.enabled }
+    val enabled = !probe && interactive && visible && modifiers.none { it is Attribute.Semantics && !it.enabled }
     val clicks = if (delegatesClick || probe) emptyList() else {
         modifiers.filterIsInstance<Attribute.Click>().filter { player.acceptsClick(it.trigger) }
     }
@@ -86,6 +86,7 @@ internal fun Renderer.attributes(
     var leftPadding = 0
     var topPadding = 0
     for (item in modifiers) {
+        result = result.inspectAttribute(player, item)
         result = when (item) {
             Attribute.ContentDrawing -> if (!attached && group.canvas != null) {
                 attached = true
@@ -266,10 +267,10 @@ internal fun Scene.animateLayerValue(id: Int): Boolean {
     fun continuous(key: Int): Boolean {
         if (key <= 35 || key in scrollVariables || visited.size >= 512 || measurements.any { it.id == key }) return true
         if (!visited.add(key)) return false
-        return when (val source = defaults[key]) {
+        return when (val source = definitions[key]) {
             is FloatFormula -> source.motion != null || source.code.hasContinuousInput(::continuous)
             is Scalar -> source.variable?.let(::continuous) ?: false
-            is Int, is Float -> false
+            is Int, is Float, null -> false
             else -> true
         }
     }

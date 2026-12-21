@@ -56,11 +56,11 @@ internal class ParticleState(private val source: ParticleSource) {
         val state = states[index] ?: FloatArray(source.ids.size).also { initial ->
             for ((n, id) in source.ids.withIndex()) {
                 initial[n] = source.initial[n].evaluate(Values(particle), index.toFloat())
-                particle.outputs[id] = initial[n]
+                particle[id] = initial[n]
             }
             states[index] = initial
         }
-        for ((n, id) in source.ids.withIndex()) particle.outputs[id] = state[n]
+        for ((n, id) in source.ids.withIndex()) particle[id] = state[n]
         return particle
     }
 
@@ -78,7 +78,7 @@ internal class ParticleState(private val source: ParticleSource) {
             val result = equation.evaluate(Values(frame), index.toFloat(), first = first, second = second)
             repeat(minOf(equation.dimension, state.size - slot)) { lane ->
                 state[slot] = result.getOrElse(lane) { 0f }
-                frame.outputs[source.ids[slot]] = state[slot]
+                frame[source.ids[slot]] = state[slot]
                 slot++
             }
         }

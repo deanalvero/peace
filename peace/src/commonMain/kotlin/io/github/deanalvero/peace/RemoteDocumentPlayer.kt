@@ -76,6 +76,7 @@ public fun RemoteDocumentPlayer(
         onDispose { playback.properties.callbacks = null }
     }
     SideEffect {
+        playback.properties.callbacks = callbacks.value
         controller.debugMode = debugMode
         update(controller)
     }

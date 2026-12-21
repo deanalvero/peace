@@ -1,7 +1,5 @@
 package io.github.deanalvero.peace.internal
 
-import androidx.compose.runtime.mutableStateMapOf
-
 internal sealed interface PropertyOp : Attribute {
     class Bundle(val id: Int, val parent: Int, val entries: Map<Int, Int>) : PropertyOp
     class Lookup(val target: Int, val component: Int, val key: Int, val fallback: Int) : PropertyOp
@@ -41,7 +39,7 @@ internal class ComponentProperties(private val player: Playback) {
     private val components = mutableMapOf<Int, Group>()
     private val owners = mutableMapOf<Int, Int>()
     private val initial = mutableMapOf<Pair<Int, Int>, Int>()
-    private val overrides = mutableStateMapOf<Pair<Int, Int>, Int>()
+    private val overrides = StateSlots<Pair<Int, Int>, Int>()
     private val lookups = mutableMapOf<Pair<Int, Int>, MutableList<PropertyOp.Lookup>>()
     private val listeners = mutableMapOf<Int, MutableList<PropertyOp.Listener>>()
     var callbacks: Callbacks? = null

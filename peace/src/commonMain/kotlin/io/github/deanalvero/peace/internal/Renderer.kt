@@ -19,6 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
@@ -28,10 +29,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAbsoluteAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
@@ -51,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import io.github.deanalvero.peace.BitmapLoader
 import io.github.deanalvero.peace.ComposeCustomSupport
 import io.github.deanalvero.peace.CustomComponentScope
+import io.github.deanalvero.peace.CustomPluginRegistry
+import io.github.deanalvero.peace.DiagnosticKind
 import io.github.deanalvero.peace.LocalCustomComponent
 import io.github.deanalvero.peace.RemotePlayerHost
 import io.github.deanalvero.peace.TypefaceResolver
@@ -134,7 +139,7 @@ internal data class Renderer(
         for (child in group.children) {
             Component(child, parentData(child))
         }
-        for (area in group.areas) Area(area)
+        if (!probe) for (area in group.areas) Area(area)
     }
 
     fun weight(child: Node, width: Boolean): Float {
@@ -192,7 +197,12 @@ internal data class Renderer(
             ?: group.animation?.id
         val shared = if (probe || animationId == null || animationId == -1 || animationId == 0) null
         else transition?.modifier(animationId)
-        val modifier = attributes(base.then(shared ?: Modifier).then(measurements(node)), group, visible)
+        val decorated = base.then(shared ?: Modifier).then(measurements(node))
+        if (node.layout == Layout.Custom && customSupport != null) {
+            Custom(node, customSupport, decorated, visible)
+            return
+        }
+        val modifier = attributes(decorated, group, visible)
         val gap = dimension(node.gap).coerceAtLeast(0.dp)
         when (node.layout) {
             Layout.Root, Layout.Box, Layout.Canvas -> {
@@ -247,25 +257,54 @@ internal data class Renderer(
             }
             Layout.Text -> Label(node, modifier)
             Layout.Image -> Picture(node, modifier)
-            Layout.Custom -> {
-                val plugin = customSupport
-                if (plugin == null || probe) {
-                    Box(modifier) { Children(group) }
-                } else {
-                    val scope = remember(node, this) {
-                        CustomComponentScope(player, node, callbacks) { index, childModifier ->
-                            Component(group.children[index], childModifier)
-                        }
-                    }
-                    key(scope.config) {
-                        CompositionLocalProvider(LocalCustomComponent provides scope) {
-                            plugin.Content(scope.config, scope.properties, modifier) { Children(group) }
-                        }
-                    }
-                }
-            }
+            Layout.Custom -> Box(modifier) { Children(group) }
             Layout.Nested -> Nested(node, modifier)
         }
+    }
+
+    @Composable
+    private fun Custom(node: Node, support: ComposeCustomSupport, base: Modifier, visible: Boolean) {
+        val config = player.text(node.dataId).orEmpty()
+        val registry = support as? CustomPluginRegistry
+        val plugin = registry?.get(config)
+        val delegates = plugin?.handlesClick == true
+        val scope = remember(this, node, visible, delegates) {
+            CustomComponentScope(player, node, callbacks, probe, visible, delegates) { child, modifier ->
+                Component(child, modifier)
+            }
+        }
+        val group = node.content
+        if (!probe && group.modifiers.any { it is Attribute.Size && it.type in 4..5 }) {
+            LaunchedEffect(host, node) {
+                host.report(DiagnosticKind.Unsupported, "Custom layout uses bounded content sizing for intrinsic dimensions", node.id)
+            }
+        }
+        key(config) {
+            CompositionLocalProvider(LocalCustomComponent provides scope) {
+                val fixed = if (probe) plugin?.probeSize else null
+                val modifier: @Composable (Boolean) -> Modifier = { delegated ->
+                    val layout = attributes(base, group, visible, custom = true, delegatesClick = delegated)
+                        .boundedCustomLayout()
+                    if (probe) layout.focusProperties { canFocus = false } else layout
+                }
+                when {
+                    fixed != null -> Spacer(modifier(false).size(fixed))
+                    registry != null -> registry.Render(config, scope.properties, modifier) { Children(group) }
+                    else -> support.Content(config, scope.properties, modifier(false)) { Children(group) }
+                }
+            }
+        }
+    }
+
+    private fun Modifier.boundedCustomLayout(): Modifier = layout { measurable, constraints ->
+        val bounds = if (constraints.hasBoundedWidth && constraints.hasBoundedHeight) constraints else {
+            constraints.copy(
+                maxWidth = if (constraints.hasBoundedWidth) constraints.maxWidth else maxOf(constraints.minWidth, 8191),
+                maxHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else maxOf(constraints.minHeight, 8191),
+            )
+        }
+        val child = measurable.measure(bounds)
+        layout(child.width, child.height) { child.place(0, 0) }
     }
 
     @Composable
@@ -333,9 +372,13 @@ internal data class Renderer(
         if (bitmap == null) {
             Spacer(modifier)
         } else {
+            val dynamicAlpha = node.alpha.variable != null
+            val image = if (dynamicAlpha) modifier.graphicsLayer {
+                alpha = player.number(node.alpha, 1f).coerceIn(0f, 1f)
+            } else modifier
             Image(
-                bitmap, contentDescription = null, modifier = modifier,
-                alpha = player.number(node.alpha, 1f).coerceIn(0f, 1f),
+                bitmap, contentDescription = null, modifier = image,
+                alpha = if (dynamicAlpha) 1f else player.number(node.alpha, 1f).coerceIn(0f, 1f),
                 colorFilter = if ((player.scene.definitions[node.dataId] as? ImageSource)?.alphaOnly == true) {
                     ColorFilter.tint(Color.Black)
                 } else null,

@@ -1,8 +1,11 @@
 package io.github.deanalvero.peace
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Velocity
 import io.github.deanalvero.peace.internal.Action
 import io.github.deanalvero.peace.internal.Attribute
 import io.github.deanalvero.peace.internal.Callbacks
@@ -12,16 +15,20 @@ import io.github.deanalvero.peace.internal.DocumentPool
 import io.github.deanalvero.peace.internal.DocumentSource
 import io.github.deanalvero.peace.internal.EmbeddedDocument
 import io.github.deanalvero.peace.internal.ExternalDocument
+import io.github.deanalvero.peace.internal.Formula
+import io.github.deanalvero.peace.internal.Frame
 import io.github.deanalvero.peace.internal.Layout
 import io.github.deanalvero.peace.internal.Mapping
 import io.github.deanalvero.peace.internal.MappingMode
 import io.github.deanalvero.peace.internal.Node
 import io.github.deanalvero.peace.internal.Playback
 import io.github.deanalvero.peace.internal.Scalar
+import io.github.deanalvero.peace.internal.ScrollBoundary
 import io.github.deanalvero.peace.internal.allows
 import io.github.deanalvero.peace.internal.branch
 import io.github.deanalvero.peace.internal.chooseFit
 import io.github.deanalvero.peace.internal.retainedChildren
+import io.github.deanalvero.peace.internal.snapDistance
 import io.github.deanalvero.peace.internal.source
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.EmptyCoroutineContext
@@ -335,5 +342,92 @@ class CompositionTest {
             assertFailsWith<DocumentException> { CoreDocument.decode(header + record) }
         }
         assertFailsWith<DocumentException> { CoreDocument.decode(advanced.copyOf().also { it[40] = 0 }) }
+    }
+
+    @Test
+    fun expressionsAreSharedWithinADrawPassUntilTheNextWrite() {
+        var evaluations = 0
+        val output = Formula {
+            evaluations++
+            it.int(60) * 2
+        }
+        val frame = Frame(child, mapOf(61 to output))
+        frame.beginPass()
+        assertEquals(2, frame.int(61))
+        assertEquals(2f, frame.number(Scalar.reference(61)))
+        assertEquals(1, evaluations)
+        frame[60] = 4
+        assertEquals(8, frame.int(61))
+        assertEquals(2, evaluations)
+        val next = Frame(child, mapOf(61 to output))
+        next.beginPass()
+        assertEquals(2, next.int(61))
+        assertEquals(3, evaluations)
+    }
+
+    @Test
+    fun typedReturnsAndDelegatedHandlersRespectProbeAndEnabledState() {
+        val calls = mutableListOf<Int>()
+        val callbacks = mutableStateOf(Callbacks({ id, _ -> calls += id }) { _, _, _ -> })
+        val clicks = List(3) { Attribute.Click(listOf(Action.Host(it, null)), it) }
+        val node = custom.copy(content = custom.content.copy(modifiers = clicks))
+        val active = CustomComponentScope(child, node, callbacks, handlesClick = true)
+        assertNotNull(active.onClick).invoke()
+        assertNotNull(active.onLongClick).invoke()
+        assertNotNull(active.onDoubleClick).invoke()
+        assertTrue(active.hasProperty(IntReturnProperty(2)))
+        assertFalse(active.hasProperty(TextReturnProperty(2)))
+        active.returnIntHandler(IntReturnProperty(2))(5)
+        assertEquals(5, active.int(1))
+        val disabled = Attribute.Semantics(0, 0, 0, 0, 0, enabled = false, clickable = true)
+        val blocked = node.copy(content = node.content.copy(modifiers = clicks + disabled))
+        val probe = CustomComponentScope(child, node, callbacks, isMeasureProbe = true, handlesClick = true)
+        probe.returnIntHandler(IntReturnProperty(2))(6)
+        assertEquals(5, active.int(1))
+        for (scope in listOf(probe, CustomComponentScope(child, blocked, callbacks, handlesClick = true))) {
+            assertFalse(scope.enabled)
+            assertNull(scope.onClick)
+            assertNull(scope.onLongClick)
+            assertNull(scope.onDoubleClick)
+            scope.click()
+        }
+        assertEquals(listOf(0, 1, 2), calls)
+        assertNull(scope(node).onClick)
+    }
+
+    @Test
+    fun notchesFollowReleaseDirectionAndClampToTheMeasuredRange() {
+        fun snap(offset: Int, speed: Float) = offset + snapDistance(offset, 400, 4, speed, 150f)
+        assertEquals(100f, snap(149, 150f))
+        assertEquals(200f, snap(150, 0f))
+        assertEquals(200f, snap(99, 151f))
+        assertEquals(0f, snap(101, -151f))
+        assertEquals(200f, snap(160, 200f))
+        assertEquals(100f, snap(160, -200f))
+        assertEquals(400f, snap(400, 200f))
+        assertEquals(0f, snap(0, -200f))
+        assertEquals(0f, snapDistance(0, 0, 4, 200f, 150f))
+        assertEquals(0f, snapDistance(10, 400, 0, 200f, 150f))
+    }
+
+    @Test
+    fun nestedScrollOnlyConsumesItsOwnAxisWhileScrollable() {
+        var scrollable = true
+        val vertical = ScrollBoundary(horizontal = false) { scrollable }
+        val horizontal = ScrollBoundary(horizontal = true) { scrollable }
+        fun drag(boundary: ScrollBoundary) =
+            boundary.onPostScroll(Offset.Zero, Offset(20f, -10f), NestedScrollSource.UserInput)
+        fun fling(boundary: ScrollBoundary) = immediate {
+            boundary.onPostFling(Velocity.Zero, Velocity(30f, -40f))
+        }
+        assertEquals(Offset(0f, -10f), drag(vertical))
+        assertEquals(Offset(20f, 0f), drag(horizontal))
+        assertEquals(Velocity(0f, -40f), fling(vertical))
+        assertEquals(Velocity(30f, 0f), fling(horizontal))
+        scrollable = false
+        assertEquals(Offset.Zero, drag(vertical))
+        assertEquals(Offset.Zero, drag(horizontal))
+        assertEquals(Velocity.Zero, fling(vertical))
+        assertEquals(Velocity.Zero, fling(horizontal))
     }
 }

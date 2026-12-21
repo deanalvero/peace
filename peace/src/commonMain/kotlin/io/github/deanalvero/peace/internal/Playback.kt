@@ -1,11 +1,13 @@
 package io.github.deanalvero.peace.internal
 
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.IntSize
 import io.github.deanalvero.peace.CoreDocument
@@ -21,8 +23,10 @@ internal abstract class Variables {
     abstract val scene: Scene
     abstract fun raw(id: Int): Any?
 
+    protected open fun evaluation(): Values = Values(this)
+
     fun value(id: Int): Any? = when (val source = raw(id)) {
-        is Formula -> Values(this).get(id)
+        is Formula -> evaluation().get(id)
         else -> source
     }
 
@@ -34,7 +38,26 @@ internal abstract class Variables {
 
     fun number(input: Scalar, fallback: Float = 0f): Float =
         if (input.variable == null) Float.fromBits(input.bits).takeIf { it.isFinite() } ?: fallback
-        else Values(this).number(input, fallback)
+        else evaluation().number(input, fallback)
+}
+
+internal class StateSlots<K, V : Any> {
+    private val entries = mutableMapOf<K, MutableState<V?>>()
+
+    private fun slot(key: K) = entries.getOrPut(key) { mutableStateOf(null) }
+
+    operator fun get(key: K): V? = slot(key).value
+
+    operator fun set(key: K, value: V?) {
+        slot(key).value = value
+    }
+
+    fun clear(onRemove: ((K) -> Unit)? = null) {
+        for ((key, slot) in entries) {
+            if (onRemove != null && slot.value != null) onRemove(key)
+            slot.value = null
+        }
+    }
 }
 
 internal data class PlaybackTime(val instant: Instant, val elapsed: Float)
@@ -48,11 +71,11 @@ internal class Playback(
 ) : Variables(), StateUpdater {
     var manualTime by mutableStateOf<PlaybackTime?>(null)
         private set
-    val manual: Boolean get() = manualTime != null
+    val manual: Boolean by derivedStateOf(structuralEqualityPolicy()) { manualTime != null }
     var host: RemotePlayerHost = EmptyHost
         get() = parent?.host ?: field
     override val scene = document.scene
-    val componentSizes = mutableStateMapOf<Int, IntSize>()
+    val componentSizes = StateSlots<Int, IntSize>()
     val imageRequests by lazy {
         scene.definitions.filterValues { it is ImageSource }.mapValues { MutableStateFlow(false) }
     }
@@ -70,15 +93,15 @@ internal class Playback(
         return true
     }
 
-    private val overrides = mutableStateMapOf<Int, Any>()
+    private val overrides = StateSlots<Int, Any>()
     var revision by mutableIntStateOf(0)
         private set
 
-    private val system = mutableStateMapOf<Int, Any>()
-    private val canvasData = mutableStateMapOf<Int, Any>()
+    private val system = StateSlots<Int, Any>()
+    private val canvasData = StateSlots<Int, Any>()
 
     fun activateCanvas(group: Group) {
-        if (group.deferred.isNotEmpty()) canvasData.putAll(group.deferred)
+        for ((id, value) in group.deferred) canvasData[id] = value
     }
 
     fun data(id: Int): Any? {
@@ -86,8 +109,7 @@ internal class Playback(
         return canvasData[id] ?: scene.defaults[id]
     }
 
-    private val animated = mutableStateMapOf<Int, State<Float>>()
-    private val builtin = Array(36) { mutableStateOf<Any?>(null) }
+    private val animated = StateSlots<Int, State<Float>>()
 
     val startClockMillis: Long
 
@@ -107,12 +129,11 @@ internal class Playback(
     val properties: ComponentProperties = parent?.properties ?: ComponentProperties(this)
 
     fun publish(id: Int, value: Any?) {
-        if (id in 1..35) builtin[id].value = value
-        else if (value == null) system.remove(id) else system[id] = value
+        system[id] = value
     }
 
     fun animate(id: Int, state: State<Float>?) {
-        if (state == null) animated.remove(id) else animated[id] = state
+        animated[id] = state
     }
 
     fun updateSize(width: Int, height: Int) {
@@ -141,8 +162,7 @@ internal class Playback(
         setTime(null)
         revision++
         overrides.clear()
-        for (id in canvasData.keys) system.remove(id)
-        canvasData.clear()
+        canvasData.clear { system[it] = null }
         properties.reset()
         for ((id, default) in scene.defaults) if (default is TouchSpec) publish(id, null)
     }
@@ -155,7 +175,7 @@ internal class Playback(
 
     fun write(id: Int, value: Any?) {
         if (parent != null && id !in locals) return parent.write(id, value)
-        if (value == null) overrides.remove(id) else overrides[id] = value
+        overrides[id] = value
     }
 
     override fun setNamedLong(name: String, value: Long?) = put(name, 5, value)
@@ -169,8 +189,13 @@ internal class Playback(
     override fun setUserLocalBitmap(name: String, content: ImageBitmap?) = put("USER:$name", 3, content)
     override fun setUserLocalString(stringName: String, value: String?) = put("USER:$stringName", 0, value)
 
+    fun overrideNumber(id: Int): Float? {
+        if (parent != null && id !in locals) return parent.overrideNumber(id)
+        return (overrides[id] as? Number)?.toFloat()?.takeIf { it.isFinite() }
+    }
+
     override fun raw(id: Int): Any? = overrides[id] ?: animated[id]?.value
-        ?: (if (id in 1..35) builtin[id].value else system[id]) ?: locals[id] ?: parent?.raw(id)
+        ?: system[id] ?: locals[id] ?: parent?.raw(id)
         ?: data(id).also { if (it is ImageSource) imageRequests[id]?.value = true }
 
     fun forCanvas(width: Float, height: Float): Variables {

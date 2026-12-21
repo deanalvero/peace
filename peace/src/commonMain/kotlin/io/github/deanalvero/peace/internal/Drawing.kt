@@ -112,7 +112,7 @@ private class History {
             initialized = true
             player.activateCanvas(group)
         }
-        return Frame(player.forCanvas(size.width, size.height))
+        return Frame(player.forCanvas(size.width, size.height)).apply { beginPass() }
     }
     val conditions = mutableMapOf<Program, Pair<Float, Float>>()
     val impulses = mutableSetOf<Program>()
@@ -126,11 +126,11 @@ internal fun Renderer.Background(group: Group, modifier: Modifier) {
     val history = remember(player, player.revision, group) { History() }
     if (!probe && group.drawing.any { it is DrawOp.Measure }) {
         val brush = BrushState(this)
-        val frame = Frame(player)
+        val frame = Frame(player).apply { beginPass() }
         for (operation in group.drawing) {
             when (operation) {
                 is DrawOp.Paint -> operation.changes.forEach { brush.apply(it, frame) }
-                is DrawOp.Measure -> frame.outputs[operation.id] = density.measure(operation, frame, brush, measurer)
+                is DrawOp.Measure -> frame[operation.id] = density.measure(operation, frame, brush, measurer)
                 else -> Unit
             }
         }
@@ -251,7 +251,7 @@ private class Painter(
                     is DrawOp.Shape -> shape(op, brush, values)
                     is DrawOp.Text -> label(op, brush, measurer, values)
                     is DrawOp.Glyphs -> glyphs(op, values, brush.alpha)
-                    is DrawOp.Measure -> values.outputs[op.id] = measure(op, values, brush, measurer)
+                    is DrawOp.Measure -> values[op.id] = measure(op, values, brush, measurer)
                     is DrawOp.Along -> {
                         val text = values.text(op.text) ?: continue
                         val horizontal = values.number(op.horizontal)
@@ -345,8 +345,8 @@ private class Painter(
             if (--remaining < 0) break
             val local = program.bind(values, arguments)
             render(scope, program.body.drawing, local, depth + 1)
-            values.outputs.putAll(local.outputs)
-            for (id in program.locals.keys) local.value(id)?.let { values.outputs[id] = it }
+            for ((id, value) in local.outputs) values[id] = value
+            for (id in program.locals.keys) local.value(id)?.let { values[id] = it }
         }
     }
 }

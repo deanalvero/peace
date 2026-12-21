@@ -91,8 +91,17 @@ private fun Renderer.Alternative(container: Node, selected: Node) {
     }
 }
 
-internal fun chooseFit(sizes: List<IntSize>, maxWidth: Int, maxHeight: Int): Int? {
-    val first = sizes.indexOfFirst { it.width <= maxWidth && it.height <= maxHeight }
+internal fun chooseFit(
+    sizes: List<IntSize>,
+    maxWidth: Int,
+    maxHeight: Int,
+    minimums: List<IntSize> = emptyList(),
+): Int? {
+    val first = sizes.indices.indexOfFirst {
+        val minimum = minimums.getOrNull(it) ?: IntSize.Zero
+        sizes[it].width <= maxWidth && sizes[it].height <= maxHeight &&
+            minimum.width <= maxWidth && minimum.height <= maxHeight
+    }
     return if (first >= 0) first else sizes.indices.minByOrNull { sizes[it].width }
 }
 
@@ -100,6 +109,44 @@ private fun Renderer.candidates(node: Node) = node.content.children.filter { chi
     val visibility = child.content.modifiers.filterIsInstance<Attribute.Visibility>().lastOrNull()
     val flag = visibility?.let { player.int(it.id, 1) } ?: 1
     flag != 0 && flag and 16 == 0
+}
+
+private fun Renderer.priority(node: Node, column: Boolean): Float {
+    val item = node.content.modifiers.lastOrNull { it is Attribute.Priority && it.vertical == column }
+    return (item as? Attribute.Priority)?.let { player.number(it.value) } ?: Float.MAX_VALUE
+}
+
+private fun Renderer.minimumExtent(node: Node, width: Boolean): Int = with(density) {
+    var padding = 0
+    var minimum = 0
+    for (item in node.content.modifiers) {
+        when {
+            item is Attribute.Padding -> {
+                val start = if (width) 0 else 1
+                padding += dimension(item.edges[start]).roundToPx().coerceAtLeast(0)
+                padding += dimension(item.edges[start + 2]).roundToPx().coerceAtLeast(0)
+            }
+            item is Attribute.Bounds && (item.type % 2 == 0) == width -> {
+                minimum = maxOf(minimum, dimension(item.min, player.scene.header.densityMode != 1).roundToPx())
+            }
+            item is Attribute.Size && item.width == width -> {
+                if (item.type == 0 || item.type == 6) {
+                    val dp = item.type == 6 || player.scene.header.densityMode == 2
+                    return padding + maxOf(minimum, dimension(item.value, dp).roundToPx())
+                }
+                break
+            }
+        }
+    }
+    val column = node.layout == Layout.CollapsibleColumn
+    if (column || node.layout == Layout.CollapsibleRow) {
+        val children = candidates(node)
+        val survivor = if (player.scene.header.fields[23] == 1) {
+            children.maxByOrNull { priority(it, column) }
+        } else children.firstOrNull()
+        if (survivor != null) minimum = maxOf(minimum, minimumExtent(survivor, width))
+    }
+    padding + minimum
 }
 
 @Composable
@@ -123,10 +170,11 @@ internal fun Renderer.FitBox(node: Node, modifier: Modifier) {
             }.single().measure(bounds)
         }
         val sizes = measured.map { IntSize(it.width, it.height) }
-        val choice = chooseFit(sizes, constraints.maxWidth, constraints.maxHeight)
-        if (choice == null) return@SubcomposeLayout layout(constraints.minWidth, constraints.minHeight) {}
-        val natural = sizes[choice]
-        val fits = natural.width <= constraints.maxWidth && natural.height <= constraints.maxHeight
+        val minimums = children.map { IntSize(minimumExtent(it, true), minimumExtent(it, false)) }
+        val choice = chooseFit(sizes, constraints.maxWidth, constraints.maxHeight, minimums)
+            ?: return@SubcomposeLayout layout(constraints.minWidth, constraints.minHeight) {}
+        fun fits(size: IntSize) = size.width <= constraints.maxWidth && size.height <= constraints.maxHeight
+        val fits = fits(sizes[choice]) && fits(minimums[choice])
         val child = if (probe) measured[choice] else {
             val bounds = if (fits) constraints.copy(minWidth = 0, minHeight = 0) else Constraints()
             subcompose("content") {
@@ -174,11 +222,7 @@ internal fun Renderer.Collapsible(node: Node, modifier: Modifier, gap: Dp) {
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val n = children.size
         val weights = FloatArray(n) { if (bounded) weight(children[it], !column).coerceAtLeast(0f) else 0f }
-        val priorities = FloatArray(n) { index ->
-            val priority = children[index].content.modifiers.filterIsInstance<Attribute.Priority>()
-                .lastOrNull { it.vertical == column }
-            priority?.let { player.number(it.value) } ?: Float.MAX_VALUE
-        }
+        val priorities = FloatArray(n) { priority(children[it], column) }
         val items = arrayOfNulls<Placeable>(n)
         fun main(index: Int): Int = items[index]?.let { if (column) it.height else it.width } ?: 0
         fun cross(index: Int): Int = items[index]?.let { if (column) it.width else it.height } ?: 0

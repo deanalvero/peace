@@ -2,9 +2,12 @@ package io.github.deanalvero.peace
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SnapshotMutationPolicy
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.graphics.ImageBitmap
 import io.github.deanalvero.peace.internal.FloatList
 import io.github.deanalvero.peace.internal.Playback
@@ -53,18 +56,23 @@ public class RemotePlayerState(
         type: Int,
         prefix: String?,
         read: (Int) -> T,
+        copy: (T) -> T = { it },
+        policy: SnapshotMutationPolicy<T> = structuralEqualityPolicy(),
         encode: (T) -> Any? = { it },
     ): MutableState<T> {
         val key = resolveName(name, prefix)
         cache[key]?.let { return it }
         val ids = document.scene.names[key].orEmpty().filter { it.type == type }
         require(ids.isNotEmpty()) { "Undeclared variable or incompatible type for $key" }
+        val first = ids.first().id
+        val resolved = derivedStateOf(policy) { read(first) }
         return object : MutableState<T> {
             override var value: T
-                get() = read(ids.first().id)
+                get() = copy(resolved.value)
                 set(value) {
                     val encoded = encode(value)
-                    ids.forEach { player.write(it.id, encoded) }
+                    if (ids.size == 1) player.write(first, encoded)
+                    else edit { ids.forEach { player.write(it.id, encoded) } }
                 }
             override fun component1(): T = value
             override fun component2(): (T) -> Unit = { value = it }
@@ -96,17 +104,24 @@ public class RemotePlayerState(
         binding(bitmaps, name, 3, prefix, { player.value(it) as? ImageBitmap })
 
     public fun floatArrayState(name: String, prefix: String? = defaultPrefix): MutableState<FloatArray> =
-        binding(arrays, name, 6, prefix, { id ->
-            val items = (player.value(id) as? FloatList)?.items.orEmpty()
-            FloatArray(items.size) { player.number(items[it]) }
-        }) { array ->
+        binding(
+            arrays, name, 6, prefix,
+            read = { id ->
+                val items = (player.value(id) as? FloatList)?.items.orEmpty()
+                FloatArray(items.size) { player.number(items[it]) }
+            },
+            copy = { it.copyOf() },
+            policy = object : SnapshotMutationPolicy<FloatArray> {
+                override fun equivalent(a: FloatArray, b: FloatArray): Boolean = a.contentEquals(b)
+            },
+        ) { array ->
             require(array.size <= 65536 && array.all { it.isFinite() })
             FloatList(array.map { Scalar(it.toBits()) })
         }
 
     public fun clearOverride(name: String, prefix: String? = defaultPrefix) {
         val key = resolveName(name, prefix)
-        document.scene.names[key].orEmpty().forEach { player.write(it.id, null) }
+        edit { document.scene.names[key].orEmpty().forEach { player.write(it.id, null) } }
     }
 
     public fun clearOverrides(prefix: String? = defaultPrefix) {

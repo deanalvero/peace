@@ -3,7 +3,7 @@ package io.github.deanalvero.peace.internal
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
@@ -194,6 +194,7 @@ internal fun Renderer.Nested(node: Node, modifier: Modifier) {
                     return@produceState
                 }
                 val child = Playback(document, clock = player.clock, offset = player.offset)
+                child.setTime(player.manualTime)
                 val bindings = ChildBindings(player, child, player.scene.mappings[node.id].orEmpty())
                 bindings.initialize()
                 value = Child(child, bindings)
@@ -206,8 +207,9 @@ internal fun Renderer.Nested(node: Node, modifier: Modifier) {
         if (mounted == null) {
             Spacer(modifier)
         } else {
-            val time = player.manualTime
-            SideEffect { mounted.state.setTime(time) }
+            LaunchedEffect(mounted, player) {
+                snapshotFlow { player.manualTime }.collect { mounted.state.setTime(it) }
+            }
             val handlers = remember(mounted, hostCallbacks) {
                 Callbacks(
                     id = { id, metadata -> mounted.bindings.action(id, metadata, hostCallbacks.value.id) },

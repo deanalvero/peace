@@ -15,13 +15,23 @@ internal fun interface Formula {
 internal class Values(val variables: Variables) {
     private val resolved = mutableMapOf<Int, Any?>()
     private var depth = 0
+    private var remaining = 512
+
+    fun invalidate() {
+        resolved.clear()
+    }
 
     fun get(id: Int): Any? {
+        if (depth == 0) {
+            if (resolved.size >= 512) invalidate()
+            remaining = 512
+        }
         if (id in resolved) return resolved[id]
-        if (depth >= 32 || resolved.size >= 512) return null
+        if (depth >= 32 || remaining == 0) return null
         val source = variables.raw(id)
         if (source !is Formula && source !is Scalar) return source
         resolved[id] = null
+        remaining--
         depth++
         val result = when (source) {
             is Formula -> source.evaluate(this)

@@ -30,6 +30,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -38,8 +39,10 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,15 +55,27 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import kotlin.math.roundToInt
 
 @Composable
-internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean): Modifier {
+internal fun Renderer.attributes(
+    base: Modifier,
+    group: Group,
+    visible: Boolean,
+    custom: Boolean = false,
+    delegatesClick: Boolean = false,
+): Modifier {
     val modifiers = group.modifiers
     val enabled = !probe && visible && modifiers.none { it is Attribute.Semantics && !it.enabled }
-    val clicks = modifiers.filterIsInstance<Attribute.Click>().filter { player.acceptsClick(it.trigger) }
-    val ripple = if (enabled && Attribute.Ripple in modifiers) remember { MutableInteractionSource() } else null
+    val clicks = if (delegatesClick || probe) emptyList() else {
+        modifiers.filterIsInstance<Attribute.Click>().filter { player.acceptsClick(it.trigger) }
+    }
+    val ripple = if (enabled && !delegatesClick && Attribute.Ripple in modifiers) remember { MutableInteractionSource() } else null
     fun dispatch(trigger: Int) {
         clicks.forEach { if (it.trigger == trigger) player.dispatch(it.actions, callbacks.value) }
     }
@@ -78,7 +93,7 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
             } else result
             is Attribute.Compute -> result.then(computedBounds(item))
             Attribute.Ripple -> if (ripple == null) result else result.indication(ripple, LocalIndication.current)
-            is Attribute.Size -> result.then(size(item))
+            is Attribute.Size -> if (custom && item.type in 4..5) result else result.then(size(item))
             is Attribute.Bounds -> result.then(bounds(item))
             is Attribute.Padding -> {
                 val (left, top, right, bottom) = item.edges.map { dimension(it).coerceAtLeast(0.dp) }
@@ -88,7 +103,9 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
                 }
                 result.absolutePadding(left, top, right, bottom)
             }
-            is Attribute.Offset -> result.absoluteOffset(dimension(item.x), dimension(item.y))
+            is Attribute.Offset -> result.absoluteOffset {
+                IntOffset(dimension(item.x).roundToPx(), dimension(item.y).roundToPx())
+            }
             is Attribute.ZIndex -> result.zIndex(player.number(item.z))
             is Attribute.Visibility, is Attribute.AlignBy, is Attribute.Drag,
             is PropertyOp, is Attribute.Touch, is Attribute.Animation, is Attribute.Priority -> result
@@ -116,14 +133,19 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
                 result.clip(shape)
             }
             is Attribute.Surface -> {
-                val color = color(item.color)
                 val shape = when (item.shape) {
                     1 -> CircleShape
                     2 -> RoundedCornerShape(dimension(item.radius).coerceAtLeast(0.dp))
                     else -> RectangleShape
                 }
-                if (item.stroke == null) result.background(color, shape)
-                else result.border(dimension(item.stroke).coerceAtLeast(0.dp), color, shape)
+                when {
+                    item.stroke != null -> result.border(dimension(item.stroke).coerceAtLeast(0.dp), color(item.color), shape)
+                    item.color.id == null && item.color.rgba.none { it.variable != null } -> result.background(color(item.color), shape)
+                    else -> result.drawWithCache {
+                        val outline = shape.createOutline(size, layoutDirection, this)
+                        onDrawBehind { drawOutline(outline, color(item.color)) }
+                    }
+                }
             }
             is Attribute.Scroll -> result.then(scrolling(item))
             is Attribute.Click -> if (item === clicks.firstOrNull()) {
@@ -138,7 +160,7 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
                     onClick = activate,
                 )
             } else result
-            is Attribute.Semantics -> {
+            is Attribute.Semantics -> if (probe) result else {
                 val properties: SemanticsPropertyReceiver.() -> Unit = {
                     player.text(item.description)?.let { contentDescription = it }
                     player.text(item.state)?.let { stateDescription = it }
@@ -152,7 +174,7 @@ internal fun Renderer.attributes(base: Modifier, group: Group, visible: Boolean)
                         }
                     }
                 }
-                if (item.mode == 1) result.clearAndSetSemantics(properties)
+                if (item.mode == 1 && !delegatesClick) result.clearAndSetSemantics(properties)
                 else result.semantics(mergeDescendants = item.mode == 2, properties = properties)
             }
         }
@@ -183,6 +205,30 @@ private fun Renderer.color(spec: ColorSpec): Color {
 
 private fun Renderer.size(item: Attribute.Size): Modifier {
     val width = item.width
+    if (item.value.variable != null && (item.type in 0..1 || item.type in 6..8)) {
+        return Modifier.layout { measurable, constraints ->
+            val exact = item.type == 0 || item.type == 6
+            val bounded = if (width) constraints.hasBoundedWidth else constraints.hasBoundedHeight
+            val bounds = if (!exact && !bounded) constraints else {
+                val size = if (exact) {
+                    val dp = item.type == 6 || player.scene.header.densityMode == 2
+                    dimension(item.value, dp).roundToPx()
+                } else {
+                    val maximum = if (width) constraints.maxWidth else constraints.maxHeight
+                    (player.number(item.value, 1f).coerceIn(0f, 1f) * maximum).roundToInt()
+                }
+                if (width) {
+                    val pixels = constraints.constrainWidth(size)
+                    constraints.copy(minWidth = pixels, maxWidth = pixels)
+                } else {
+                    val pixels = constraints.constrainHeight(size)
+                    constraints.copy(minHeight = pixels, maxHeight = pixels)
+                }
+            }
+            val child = measurable.measure(bounds)
+            layout(child.width, child.height) { child.place(0, 0) }
+        }
+    }
     return when (item.type) {
         0, 6 -> {
             val inDp = item.type == 6 || player.scene.header.densityMode == 2
@@ -218,7 +264,7 @@ private fun Renderer.bounds(item: Attribute.Bounds): Modifier {
 internal fun Scene.animateLayerValue(id: Int): Boolean {
     val visited = mutableSetOf<Int>()
     fun continuous(key: Int): Boolean {
-        if (key <= 35 || visited.size >= 512 || measurements.any { it.id == key }) return true
+        if (key <= 35 || key in scrollVariables || visited.size >= 512 || measurements.any { it.id == key }) return true
         if (!visited.add(key)) return false
         return when (val source = defaults[key]) {
             is FloatFormula -> source.motion != null || source.code.hasContinuousInput(::continuous)

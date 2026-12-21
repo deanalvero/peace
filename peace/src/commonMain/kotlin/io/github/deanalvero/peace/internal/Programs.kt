@@ -70,7 +70,20 @@ internal fun Variables.iterations(rule: Control, limit: Int = 1024): Sequence<Ma
 
 internal class Frame(private val base: Variables, private val local: Map<Int, Any> = emptyMap()) : Variables() {
     override val scene get() = base.scene
-    val outputs = mutableMapOf<Int, Any>()
+    private val written = mutableMapOf<Int, Any>()
+    val outputs: Map<Int, Any> get() = written
+    private var pass: Values? = null
+
+    override fun evaluation(): Values = pass ?: super.evaluation()
+
+    fun beginPass() {
+        pass = Values(this)
+    }
+
+    operator fun set(id: Int, value: Any) {
+        written[id] = value
+        pass?.invalidate()
+    }
 
     override fun raw(id: Int): Any? = outputs[id] ?: local[id] ?: base.raw(id)
 
@@ -80,12 +93,12 @@ internal class Frame(private val base: Variables, private val local: Map<Int, An
         if (index !in list.items.indices) return
         val copy = list.items.toMutableList()
         copy[index] = Scalar(number(edit.value).toBits())
-        outputs[edit.list] = FloatList(copy)
+        this[edit.list] = FloatList(copy)
     }
 }
 
 internal fun Program.bind(values: Variables, arguments: Map<Int, Any>): Frame {
-    val frame = Frame(values, locals + arguments)
+    val frame = Frame(values, locals + arguments).apply { beginPass() }
     for (edit in body.edits) frame.update(edit)
     return frame
 }
@@ -124,7 +137,7 @@ internal class ProgramResult(
             var budget = 20_000
             for (args in iterations) {
                 val frame = Frame(scope, program.locals + args)
-                frame.outputs[id] = result
+                frame[id] = result
                 for (edit in updates) {
                     if (--budget < 0) return result
                     val index = frame.number(edit.index).toInt()

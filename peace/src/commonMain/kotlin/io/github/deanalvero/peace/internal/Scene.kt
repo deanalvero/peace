@@ -47,6 +47,20 @@ internal data class Scene(
     val operations: Map<Int, Int> = emptyMap(),
     val definitions: Map<Int, Any> = defaults,
 ) {
+    val scrollVariables: Set<Int> by lazy {
+        buildSet {
+            fun collect(group: Group) {
+                for (item in group.modifiers) if (item is Attribute.Scroll) {
+                    item.position.variable?.let(::add)
+                    item.maximum.variable?.let(::add)
+                    item.notch.variable?.let(::add)
+                }
+                for (child in group.children) collect(child.content)
+            }
+            collect(root)
+        }
+    }
+
     val scrollDirections: Int by lazy {
         var directions = ((header.fields[32] as? Int ?: 0) or (behavior?.scroll ?: 0)) and 3
         fun visit(group: Group) {

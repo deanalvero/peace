@@ -241,7 +241,7 @@ internal fun GalleryPlayer(playback: GalleryPlayback, modifier: Modifier, debug:
             modifier = modifier,
             debugMode = if (debug) 1 else 0,
             bitmapLoader = SampleImages,
-            customSupport = fareComponents,
+            customSupport = galleryComponents,
             rcResolver = fareDocuments,
             onAction = playback::action,
             onNamedAction = playback::namedAction

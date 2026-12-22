@@ -3,6 +3,11 @@ package io.github.deanalvero.peace
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.ImageBitmapConfig
+import androidx.compose.ui.graphics.colorspace.ColorSpace
+import androidx.compose.ui.graphics.colorspace.ColorSpaces
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
@@ -71,6 +76,18 @@ private fun <T> immediate(block: suspend () -> T): T {
         }
     })
     return checkNotNull(completed).getOrThrow()
+}
+
+private class TestBitmap : ImageBitmap {
+    override val width = 1
+    override val height = 1
+    override val colorSpace: ColorSpace = ColorSpaces.Srgb
+    override val hasAlpha = true
+    override val config = ImageBitmapConfig.Argb8888
+    override fun readPixels(
+        buffer: IntArray, startX: Int, startY: Int, width: Int, height: Int, bufferOffset: Int, stride: Int
+    ) = Unit
+    override fun prepareToDraw() = Unit
 }
 
 class CompositionTest {
@@ -151,6 +168,75 @@ class CompositionTest {
         assertEquals("ready", scope.text(3))
         assertEquals(Color.Green, scope.color(5))
         assertFailsWith<IllegalArgumentException> { scope.returnFloat(2, Float.NaN) }
+    }
+
+    @Test
+    fun typedPropertiesKeepReferencesSeparateAndUseTheFirstMatchingKey() {
+        val argb = 0xffd2ece0.toInt()
+        child.write(70, argb)
+        child.write(71, 12)
+        val scope = scope(custom.copy(properties = listOf(
+            CustomValue(1, 8, argb), CustomValue(2, 7, 70),
+            CustomValue(3, 0, 5), CustomValue(4, 9, 71),
+            CustomValue(5, 7, 70), CustomValue(5, 8, 0),
+            CustomValue(5, 9, 71), CustomValue(5, 0, 5),
+            CustomValue(6, 9, 9999), CustomValue(6, 0, 11)
+        )))
+        for (key in 1..2) {
+            assertEquals(Color(argb), scope.color(key))
+            assertNull(scope.int(key))
+            assertFalse(scope.hasProperty(IntProperty(key)))
+        }
+        for (key in 3..4) {
+            assertNull(scope.color(key))
+            assertFalse(scope.hasProperty(ColorProperty(key)))
+        }
+        assertEquals(5, scope.int(3))
+        assertEquals(12, scope.int(4))
+        assertEquals(9, scope.findProperty(IntProperty(5))?.type)
+        assertEquals(7, scope.findProperty(ColorProperty(5))?.type)
+        assertEquals(12, scope.int(5))
+        assertEquals(Color(argb), scope.color(5))
+        child.write(70, Color.Red.toArgb())
+        child.write(71, 15)
+        assertEquals(Color.Red, scope.color(5))
+        assertEquals(15, scope.int(5))
+        assertTrue(scope.hasProperty(IntProperty(6)))
+        assertNull(scope.int(6))
+    }
+
+    @Test
+    fun imageStateIsCachedPerPlayerAndIdAndTracksOverridesWithoutLoading() {
+        val data = byteArrayOf(101) + ints(80, (3 shl 16) or 1, 1, 4, -1)
+        val document = CoreDocument.decode(advanced + data)
+        val player = Playback(document)
+        val state = player.imageState(80)
+        assertSame(state, player.imageState(80))
+        assertNull(state.value)
+        assertNull(player.imageState(-1).value)
+        assertFalse(player.imageRequests.getValue(80).value)
+        player.requestImage(80)
+        assertTrue(player.imageRequests.getValue(80).value)
+        val decoded = TestBitmap()
+        player.publish(80, decoded)
+        assertSame<ImageBitmap?>(decoded, state.value)
+        val override = TestBitmap()
+        player.write(80, override)
+        assertSame<ImageBitmap?>(override, state.value)
+        player.write(80, null)
+        assertSame<ImageBitmap?>(decoded, state.value)
+        assertNull(Playback(document).imageState(80).value)
+    }
+
+    @Test
+    fun mergedRegistriesRejectTwoFallbacks() {
+        val first = customComponents(emptyMap())
+        val second = customComponents(emptyMap())
+        val base = CustomPluginRegistry(emptyList(), first)
+        base + CustomPluginRegistry()
+        CustomPluginRegistry() + base
+        base + CustomPluginRegistry(emptyList(), base)
+        assertFailsWith<IllegalArgumentException> { base + CustomPluginRegistry(emptyList(), second) }
     }
 
     @Test

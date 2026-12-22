@@ -1,6 +1,7 @@
 package io.github.deanalvero.peace.demoapp
 
 import android.annotation.SuppressLint
+import android.graphics.Bitmap
 import androidx.compose.remote.core.CoreDocument
 import androidx.compose.remote.core.RcResolver
 import androidx.compose.remote.core.RemoteClock
@@ -25,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 
 @SuppressLint("RestrictedApi")
 internal object AndroidOfficialRenderer : OfficialRenderer {
@@ -97,6 +99,26 @@ private class OfficialHost(
                 )
             }
         }
+        if (integration == Integration.Lookout) {
+            support.addDelegate(LookoutComponents.Photo) { state, parent ->
+                val id = state.intProps[LookoutComponents.Picture] ?: return@addDelegate
+                val caption = state.stringProps[LookoutComponents.Caption] ?: return@addDelegate
+                val frame = state.intProps[LookoutComponents.Frame] ?: return@addDelegate
+                val bitmap = core.remoteComposeState.getFromId(id) as? Bitmap
+                val image = remember(bitmap) { bitmap?.asImageBitmap() }
+                PhotoCard(image, caption, Color(frame), onClick = documentClick(parent, state.componentId))
+            }
+            support.addDelegate(LookoutComponents.Like) { state, parent ->
+                val count = state.intProps[LookoutComponents.Count] ?: return@addDelegate
+                val tint = state.intProps[LookoutComponents.Tint] ?: return@addDelegate
+                LikeButton(count, Color(tint), onClick = documentClick(parent, state.componentId))
+            }
+        }
+    }
+
+    private fun documentClick(parent: RemoteContext?, componentId: Int): (() -> Unit)? {
+        if (parent == null) return null
+        return { core.performClick(parent, componentId, "") }
     }
 
     @Composable

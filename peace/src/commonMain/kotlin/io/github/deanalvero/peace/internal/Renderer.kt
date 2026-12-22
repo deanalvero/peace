@@ -278,11 +278,8 @@ internal data class Renderer(
     @Composable
     private fun Custom(node: Node, support: ComposeCustomSupport, base: Modifier, visible: Boolean) {
         val config = player.text(node.dataId).orEmpty()
-        val registry = support as? CustomPluginRegistry
-        val plugin = registry?.get(config)
-        val delegates = plugin?.handlesClick == true
-        val scope = remember(this, node, visible, delegates) {
-            CustomComponentScope(player, node, callbacks, probe, visible && interactive, delegates) { child, modifier ->
+        val scope = remember(this, node, visible) {
+            CustomComponentScope(player, node, callbacks, probe, visible && interactive) { child, modifier ->
                 Component(child, modifier)
             }
         }
@@ -293,18 +290,17 @@ internal data class Renderer(
             }
         }
         key(config) {
-            CompositionLocalProvider(LocalCustomComponent provides scope) {
-                val fixed = if (probe) plugin?.probeSize else null
-                val modifier: @Composable (Boolean) -> Modifier = { delegated ->
-                    val layout = attributes(base, group, visible, custom = true, delegatesClick = delegated)
-                        .inspectComponent(player, node, content = true)
-                        .boundedCustomLayout()
-                    if (probe) layout.focusProperties { canFocus = false } else layout
-                }
-                when {
-                    fixed != null -> Spacer(modifier(false).size(fixed))
-                    registry != null -> registry.Render(config, scope.properties, modifier) { Children(group) }
-                    else -> support.Content(config, scope.properties, modifier(false)) { Children(group) }
+            val modifier: @Composable (Boolean) -> Modifier = { delegated ->
+                val layout = attributes(base, group, visible, custom = true, delegatesClick = delegated)
+                    .inspectComponent(player, node, content = true)
+                    .boundedCustomLayout()
+                if (probe) layout.focusProperties { canFocus = false } else layout
+            }
+            if (support is CustomPluginRegistry) {
+                support.Render(config, scope.properties, scope, modifier) { Children(group) }
+            } else {
+                CompositionLocalProvider(LocalCustomComponent provides scope) {
+                    support.Content(config, scope.properties, modifier(false)) { Children(group) }
                 }
             }
         }

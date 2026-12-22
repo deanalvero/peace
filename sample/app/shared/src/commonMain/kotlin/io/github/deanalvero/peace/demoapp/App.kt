@@ -252,6 +252,14 @@ private fun Emblem(item: Sample) {
                 line(27, 21, 32, 29)
                 line(10, 29, 32, 29)
             }
+            Sample.Lookout -> {
+                for (x in listOf(10, 32)) line(x, 11, x, 25)
+                for (y in listOf(11, 25)) line(10, y, 32, y)
+                line(10, 23, 18, 16)
+                line(18, 16, 27, 25)
+                dot(13, 31, 2)
+                line(19, 31, 32, 31)
+            }
             Sample.BarChart -> {
                 line(10, 30, 32, 30)
                 for ((i, h) in listOf(8, 17, 12, 20).withIndex()) line(13 + 5 * i, 30, 13 + 5 * i, 30 - h)

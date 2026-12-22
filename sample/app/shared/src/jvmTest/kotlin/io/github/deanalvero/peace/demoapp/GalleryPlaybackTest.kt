@@ -10,6 +10,7 @@ import io.github.deanalvero.peace.DocumentException
 import io.github.deanalvero.peace.RemotePlayerState
 import io.github.deanalvero.peace.inspect
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.skia.Bitmap
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -36,6 +37,11 @@ class GalleryPlaybackTest {
             }
         }
 
+        fun color(x: Int, y: Int): Int {
+            time += 150_000_000L
+            return scene.render(time).use { image -> Bitmap.makeFromImage(image).use { it.getColor(x, y) } }
+        }
+
         fun tap(x: Int, y: Int) {
             val point = Offset(x.toFloat(), y.toFloat())
             scene.sendPointerEvent(PointerEventType.Press, point)
@@ -52,6 +58,20 @@ class GalleryPlaybackTest {
         } finally {
             preview.scene.close()
         }
+    }
+
+    @Test
+    fun mergedPluginsShowDocumentImagesAndForwardClicks() = show(Sample.Lookout) {
+        assertEquals(0xffa9d5d0.toInt(), color(170, 24))
+        assertEquals(ink, color(300, 170))
+        assertEquals(amber, color(240, 213))
+        tap(170, 90)
+        assertEquals(1, state.intState("view").value)
+        repeat(2) { tap(280, 213) }
+        assertEquals(14, state.intState("likes").value)
+        assertEquals(0xff0e2536.toInt(), color(170, 24))
+        tap(170, 90)
+        assertEquals(0, state.intState("view").value)
     }
 
     @Test

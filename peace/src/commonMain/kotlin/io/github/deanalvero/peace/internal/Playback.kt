@@ -96,6 +96,27 @@ internal class Playback(
     val imageRequests by lazy {
         scene.definitions.filterValues { it is ImageSource }.mapValues { MutableStateFlow(false) }
     }
+    private val imageStates = mutableMapOf<Int, State<ImageBitmap?>>()
+    private val namedBitmaps by lazy {
+        scene.names.values.flatten().filter { it.type == 3 }.mapTo(mutableSetOf()) { it.id }
+    }
+    private val missingImage: State<ImageBitmap?> = mutableStateOf(null)
+
+    fun imageState(id: Int): State<ImageBitmap?> {
+        if (parent != null && id !in locals) return parent.imageState(id)
+        if (id !in imageRequests && id !in namedBitmaps && id !in locals) return missingImage
+        return imageStates.getOrPut(id) {
+            derivedStateOf(structuralEqualityPolicy()) {
+                (overrides[id] ?: system[id] ?: locals[id]) as? ImageBitmap
+            }
+        }
+    }
+
+    fun requestImage(id: Int) {
+        if (parent != null && id !in locals) return parent.requestImage(id)
+        imageRequests[id]?.value = true
+    }
+
     private val pixels by lazy {
         scene.definitions.mapNotNull { (id, entry) ->
             (entry as? ImageSource)?.let { id to it.width * it.height }
@@ -240,7 +261,7 @@ internal class Playback(
 
     override fun raw(id: Int): Any? = overrides[id] ?: animated[id]?.value
         ?: system[id]?.also { timeReads?.read(id) } ?: locals[id] ?: parent?.raw(id)
-        ?: data(id).also { if (it is ImageSource) imageRequests[id]?.value = true }
+        ?: data(id).also { if (it is ImageSource) requestImage(id) }
 
     fun forCanvas(width: Float, height: Float): Variables {
         if (7 !in scene.systemIds && 8 !in scene.systemIds) return this

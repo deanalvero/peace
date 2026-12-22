@@ -10,6 +10,10 @@ enum class Integration(val requirement: String, val official: String? = null) {
     Divider("No client code needed for players with standalone touch expressions.",
         "The app forwards drags to the divider because alpha25 does not register standalone touch expressions."),
     Fare("Register the travellers custom component, return the passenger count and resolve sample:coach to the ticket class document."),
+    Lookout(
+        "Register ${LookoutComponents.Photo} and ${LookoutComponents.Like} to display the document’s images, caption and like count.",
+        "The app renders both controls and forwards taps to the document with performClick."
+    ),
     Week("Handle click areas 0 and 1 and supply the selected week’s riders array and week index."),
     Cursor("No client code needed for players that dispatch pointer events.",
         "The app forwards pointer positions to the chart’s event handlers."),
@@ -37,6 +41,7 @@ internal val Sample.integration: Integration
         Sample.Pass -> Integration.Ticket
         Sample.Light -> Integration.Divider
         Sample.Fares -> Integration.Fare
+        Sample.Lookout -> Integration.Lookout
         Sample.BarChart -> Integration.Week
         Sample.LineChart -> Integration.Cursor
         Sample.StationClock -> Integration.Clock

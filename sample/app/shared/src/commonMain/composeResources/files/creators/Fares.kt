@@ -19,12 +19,6 @@ internal fun travellersDocument() = document("Passenger counter", true, 304, 48)
     }
 }
 
-private fun Creator.opProperty(key: Int, type: Int, value: Int) {
-    short(key)
-    short(type)
-    word(value)
-}
-
 internal fun coachDocument() = document("Ticket class", true, 304, 48) {
     val tickets = listOf(text("Standard"), text("First class"))
     val totals = listOf(text("Standard total"), text("First class total"))

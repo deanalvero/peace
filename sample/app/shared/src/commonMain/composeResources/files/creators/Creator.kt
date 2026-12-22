@@ -68,6 +68,12 @@ internal class Creator {
         word(value)
     }
 
+    fun opProperty(key: Int, type: Int, value: Int) {
+        short(key)
+        short(type)
+        word(value)
+    }
+
     fun op(code: Int, vararg values: Int) {
         byte(code)
         values.forEach(::word)

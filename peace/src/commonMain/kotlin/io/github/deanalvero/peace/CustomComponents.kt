@@ -2,6 +2,7 @@ package io.github.deanalvero.peace
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
@@ -9,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import io.github.deanalvero.peace.internal.Attribute
 import io.github.deanalvero.peace.internal.Callbacks
@@ -40,6 +42,10 @@ public class CustomComponentScope internal constructor(
         for (child in node.content.children) childContent(child, Modifier)
     }
 
+    internal val clickOwner: CustomComponentScope by lazy {
+        CustomComponentScope(player, node, callbacks, isMeasureProbe, visible, handlesClick = true, childContent)
+    }
+
     private val inspectedChildren = mutableMapOf<Int, CustomComponentScope>()
 
     public fun customChild(index: Int): CustomComponentScope? {
@@ -63,7 +69,7 @@ public class CustomComponentScope internal constructor(
     public val config: String get() = player.text(node.dataId).orEmpty()
     public val properties: List<CustomProperty> = node.properties.map { CustomProperty(it.key, it.type, it.bits) }
 
-    private fun property(key: Int, type: Int) = node.properties.firstOrNull { it.key == key && it.type == type }
+    private fun property(key: Int, type: Int) = properties.firstOrNull { it.key == key && it.type == type }
 
     public fun findProperty(property: CustomPropertyKey): CustomProperty? = properties.firstOrNull {
         it.key == property.id && when (property) {
@@ -100,6 +106,15 @@ public class CustomComponentScope internal constructor(
     override fun colorState(property: ColorProperty): State<Color> =
         observe(property) { color(property.id) ?: property.default }
 
+    @Composable
+    public fun imageState(bitmapId: Int): State<ImageBitmap?> {
+        val image = player.imageState(bitmapId)
+        if (!isMeasureProbe && LocalCustomComponent.current === this) {
+            LaunchedEffect(player, bitmapId) { player.requestImage(bitmapId) }
+        }
+        return image
+    }
+
     override fun returnFloatHandler(property: FloatReturnProperty): (Float) -> Unit = { returnFloat(property.id, it) }
     override fun returnIntHandler(property: IntReturnProperty): (Int) -> Unit = { returnInt(property.id, it) }
     override fun returnTextHandler(property: TextReturnProperty): (String) -> Unit = { returnText(property.id, it) }
@@ -109,18 +124,20 @@ public class CustomComponentScope internal constructor(
 
     public fun text(key: Int): String? = property(key, 2)?.let { player.text(it.bits) }
 
-    public fun int(key: Int): Int? = property(key, 0)?.bits
-        ?: property(key, 9)?.let { player.value(it.bits) as? Int }
+    public fun int(key: Int): Int? = findProperty(IntProperty(key))?.resolvedInt()
 
-    public fun color(key: Int): Color? {
-        val argb = property(key, 8)?.bits ?: property(key, 7)?.let { player.value(it.bits) as? Int }
-        return argb?.let { Color(it) }
+    public fun color(key: Int): Color? = findProperty(ColorProperty(key))?.resolvedInt()?.let { Color(it) }
+
+    private fun CustomProperty.resolvedInt(): Int? = when (type) {
+        0, 8 -> bits
+        7, 9 -> player.value(bits) as? Int
+        else -> null
     }
 
     public fun returnFloat(key: Int, value: Float) {
         if (isMeasureProbe) return
         require(value.isFinite())
-        val target = property(key, 3)?.let { Scalar(it.bits).variable } ?: return
+        val target = findProperty(FloatReturnProperty(key))?.let { Scalar(it.bits).variable } ?: return
         player.write(target, value)
     }
 

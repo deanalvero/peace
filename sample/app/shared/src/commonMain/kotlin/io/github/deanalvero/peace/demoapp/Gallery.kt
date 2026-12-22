@@ -14,6 +14,7 @@ internal enum class Sample(
     Light("Day and night", "Images and gestures", "Drag the divider to reveal one of two embedded images.", Color(0xffc1d7fc), ::light),
     Orbit("Orbit", "Matrix animation", "A rotation and translation move the planet around the sun every eight seconds.", Color(0xffcbc8f2), ::orbit),
     Fares("Fares", "Nested documents", "Change the passenger count or class. The child documents update the total.", Color(0xffb9e1cc), ::fares),
+    Lookout("Lookout", "Custom plugins and images", "Tap the view to change it, or like it. The app draws both controls with Material and reads the pictures from the document.", Color(0xffc1d7fc), ::lookout),
     BarChart("Bar chart", "Named arrays and totals", "Switch weeks to update all seven bars and the total in one state edit. Orange marks weekends.", Color(0xfff8d7a3), ::barChart),
     LineChart("Line chart", "Pointer events and lookups", "Tap or drag along the route to inspect each station’s elevation.", Color(0xffb9e1cc), ::lineChart),
     FareTable("Fare table", "Sortable columns", "Tap a column heading to sort, then tap it again to reverse the order.", Color(0xffc1d7fc), ::fareTable),

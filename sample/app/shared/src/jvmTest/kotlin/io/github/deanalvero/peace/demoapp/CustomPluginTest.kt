@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
@@ -14,12 +15,17 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import io.github.deanalvero.peace.BitmapLoader
 import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.CustomComponentScope
 import io.github.deanalvero.peace.CustomComposablePlugin
@@ -27,6 +33,7 @@ import io.github.deanalvero.peace.CustomContent
 import io.github.deanalvero.peace.CustomPluginRegistry
 import io.github.deanalvero.peace.IntProperty
 import io.github.deanalvero.peace.IntReturnProperty
+import io.github.deanalvero.peace.LocalCustomComponent
 import io.github.deanalvero.peace.RemoteDocumentPlayer
 import io.github.deanalvero.peace.RemotePlayerState
 import io.github.deanalvero.peace.StringProperty
@@ -36,6 +43,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class CustomPluginTest {
@@ -205,6 +213,7 @@ class CustomPluginTest {
         val page = object : CustomComposablePlugin<Unit> {
             override val name = "page"
             override val probeSize = DpSize(200.dp, 100.dp)
+            override fun supports(component: CustomComponentScope) = true
 
             @Composable
             override fun extract(component: CustomComponentScope) {
@@ -229,6 +238,331 @@ class CustomPluginTest {
         } finally {
             scene.close()
         }
+    }
+
+    private class TapPlugin(
+        private val seen: MutableList<Pair<String, Boolean>>,
+        private val label: String,
+        private val accepts: Boolean = true,
+        override val name: String = "tap",
+        override val handlesClick: Boolean = true
+    ) : CustomComposablePlugin<Unit> {
+        @Composable
+        override fun extract(component: CustomComponentScope): Unit? = if (accepts) Unit else null
+
+        @Composable
+        override fun Content(data: Unit, component: CustomComponentScope, modifier: Modifier) {
+            val click = component.onClick
+            assertSame(component, LocalCustomComponent.current)
+            SideEffect { seen += label to (click != null) }
+            if (click == null) Box(modifier) else Box(modifier.clickable(onClick = click))
+        }
+    }
+
+    private fun ImageComposeScene.tap(x: Int, y: Int) {
+        val point = Offset(x.toFloat(), y.toFloat())
+        sendPointerEvent(PointerEventType.Press, point)
+        sendPointerEvent(PointerEventType.Release, point)
+    }
+
+    private fun ImageComposeScene.clickActions(): Int {
+        fun count(node: SemanticsNode): Int =
+            (if (SemanticsActions.OnClick in node.config) 1 else 0) + node.children.sumOf { count(it) }
+        return semanticsOwners.sumOf { count(it.rootSemanticsNode) }
+    }
+
+    @Test
+    fun clicksReachThePluginThatRendersInEveryRegistryArrangement() {
+        val document = CoreDocument.decode(document("Tap", layout = true) {
+            val config = text("tap")
+            root {
+                custom(10, config, modifiers = {
+                    fill()
+                    height(248)
+                    click(config) { op(Rc.Host, 31) }
+                })
+            }
+        })
+        val seen = mutableListOf<Pair<String, Boolean>>()
+        val plugin = TapPlugin(seen, "plugin")
+        val declining = TapPlugin(seen, "declining", accepts = false)
+        val passive = TapPlugin(seen, "passive", handlesClick = false)
+        val other = TapPlugin(seen, "other", name = "other")
+        val plain = customComponents(mapOf("tap" to { modifier, _ ->
+            val owned = onClick != null
+            SideEffect { seen += "plain" to owned }
+            Box(modifier)
+        }))
+        val inner = CustomPluginRegistry(plugin)
+        val arrangements = listOf(
+            "direct" to inner to ("plugin" to true),
+            "last registered" to CustomPluginRegistry(passive, plugin) to ("plugin" to true),
+            "declined in one registry" to CustomPluginRegistry(plugin, declining) to ("plugin" to true),
+            "fallback" to CustomPluginRegistry(listOf(other), inner) to ("plugin" to true),
+            "nested twice" to CustomPluginRegistry(listOf(other), CustomPluginRegistry(emptyList(), inner)) to ("plugin" to true),
+            "merged left" to inner + CustomPluginRegistry(other) to ("plugin" to true),
+            "merged right" to CustomPluginRegistry(other) + inner to ("plugin" to true),
+            "right wins" to CustomPluginRegistry(passive) + inner to ("plugin" to true),
+            "declined to fallback" to CustomPluginRegistry(listOf(declining), inner) to ("plugin" to true),
+            "declined to merged" to inner + CustomPluginRegistry(declining) to ("plugin" to true),
+            "declined to passive" to CustomPluginRegistry(listOf(declining), CustomPluginRegistry(passive)) to ("passive" to false),
+            "declined to plain" to CustomPluginRegistry(listOf(declining), plain) to ("plain" to false),
+            "merged fallback" to CustomPluginRegistry(listOf(declining), plain) + CustomPluginRegistry(other) to ("plain" to false),
+            "nothing registered" to CustomPluginRegistry(other) + CustomPluginRegistry(declining) to null
+        )
+        for ((arrangement, expected) in arrangements) {
+            val (name, registry) = arrangement
+            seen.clear()
+            val actions = mutableListOf<Int>()
+            val scene = ImageComposeScene(344, 248) {
+                RemoteDocumentPlayer(
+                    RemotePlayerState(document), Modifier.fillMaxSize(),
+                    customSupport = registry, onAction = { id, _ -> actions += id }
+                )
+            }
+            try {
+                repeat(4) { scene.render(it * 50_000_000L).close() }
+                assertEquals(listOfNotNull(expected), seen.distinct(), name)
+                assertEquals(1, scene.clickActions(), name)
+                scene.tap(120, 100)
+                repeat(4) { scene.render((it + 4) * 50_000_000L).close() }
+                assertEquals(listOf(31), actions, name)
+            } finally {
+                scene.close()
+            }
+        }
+    }
+
+    @Test
+    fun probeSizeAppliesInsideAFallbackRegistry() {
+        val document = CoreDocument.decode(document("Bounded fallback", layout = true) {
+            val page = text("page")
+            root {
+                container(Rc.FitBox, modifiers = { fill() }) {
+                    custom(10, page, modifiers = { op(Rc.Height, 4, 0.f) })
+                }
+            }
+        })
+        var rendered = false
+        val page = object : CustomComposablePlugin<Unit> {
+            override val name = "page"
+            override val probeSize = DpSize(200.dp, 100.dp)
+            override fun supports(component: CustomComponentScope) = true
+
+            @Composable
+            override fun extract(component: CustomComponentScope) = assertFalse(component.isMeasureProbe)
+
+            @Composable
+            override fun Content(data: Unit, component: CustomComponentScope, modifier: Modifier) {
+                SideEffect { rendered = true }
+                Box(modifier)
+            }
+        }
+        val scene = ImageComposeScene(344, 248) {
+            RemoteDocumentPlayer(
+                RemotePlayerState(document), Modifier.fillMaxSize(),
+                customSupport = CustomPluginRegistry(emptyList(), CustomPluginRegistry(page))
+            )
+        }
+        try {
+            repeat(6) { scene.render(it * 100_000_000L).close() }
+            assertTrue(rendered)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun fitBoxUsesTheAcceptedPluginSizeWhenAnOverrideDeclines() {
+        val document = CoreDocument.decode(document("Alternatives", layout = true) {
+            val first = text("first")
+            val second = text("second")
+            root {
+                container(Rc.FitBox, modifiers = { fill() }) {
+                    custom(10, first)
+                    custom(11, second)
+                }
+            }
+        })
+        var selected = 0
+        fun plugin(config: String, width: Int, accepts: Boolean) = object : CustomComposablePlugin<Unit> {
+            override val name = config
+            override val probeSize = DpSize(width.dp, 40.dp)
+
+            @Composable
+            override fun extract(component: CustomComponentScope): Unit? = if (accepts) Unit else null
+
+            @Composable
+            override fun Content(data: Unit, component: CustomComponentScope, modifier: Modifier) {
+                assertFalse(component.isMeasureProbe)
+                SideEffect { selected = component.componentId }
+                Box(modifier.size(probeSize))
+            }
+        }
+        val base = CustomPluginRegistry(plugin("first", 100, true), plugin("second", 60, true))
+        val registry = base + CustomPluginRegistry(plugin("first", 500, false))
+        val viewport = mutableIntStateOf(344)
+        val state = RemotePlayerState(document)
+        val scene = ImageComposeScene(344, 248) {
+            RemoteDocumentPlayer(state, Modifier.width(viewport.intValue.dp), customSupport = registry)
+        }
+        var time = 0L
+        try {
+            for ((width, expected) in listOf(344 to 10, 80 to 11, 344 to 10)) {
+                viewport.intValue = width
+                repeat(8) { scene.render(++time * 50_000_000L).close() }
+                assertEquals(expected, selected)
+            }
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun declinedPluginsAndMeasureProbesDoNotLoadImages() {
+        val state = RemotePlayerState(CoreDocument.decode(document("Images", layout = true) {
+            val candidate = text("candidate")
+            for (id in 60..62) {
+                op(Rc.Bitmap, id, 1, (1 shl 16) or 1)
+                data("sample:$id".encodeToByteArray())
+            }
+            root {
+                container(Rc.FitBox, modifiers = { fill() }) {
+                    custom(10, candidate)
+                    custom(11, candidate)
+                }
+            }
+        }))
+        val requests = mutableListOf<String>()
+        val loader = BitmapLoader { url ->
+            requests += url
+            ImageBitmap(1, 1)
+        }
+        val plugin = object : CustomComposablePlugin<Unit> {
+            override val name = "candidate"
+
+            @Composable
+            override fun extract(component: CustomComponentScope) = Unit
+
+            @Composable
+            override fun Content(data: Unit, component: CustomComponentScope, modifier: Modifier) {
+                val first = component.componentId == 10
+                component.imageState(if (first) 60 else 61).value
+                Box(modifier.width(if (first) 500.dp else 100.dp).height(40.dp))
+            }
+        }
+        val declining = object : CustomComposablePlugin<Unit> {
+            override val name = "candidate"
+
+            @Composable
+            override fun extract(component: CustomComponentScope): Unit? {
+                component.imageState(62)
+                return null
+            }
+
+            @Composable
+            override fun Content(data: Unit, component: CustomComponentScope, modifier: Modifier) = error("Declined")
+        }
+        val registry = CustomPluginRegistry(plugin, declining)
+        val scene = ImageComposeScene(344, 248) {
+            RemoteDocumentPlayer(state, Modifier.fillMaxSize(), bitmapLoader = loader, customSupport = registry)
+        }
+        try {
+            repeat(10) { scene.render(it * 50_000_000L).close() }
+            assertEquals(listOf("sample:61"), requests)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun imagesLoadAndSwapWithoutRecomposingExtraction() {
+        val colors = listOf(0xffff0000.toInt(), 0xff0000ff.toInt())
+        val state = RemotePlayerState(CoreDocument.decode(document("Images", layout = true) {
+            colors.forEachIndexed { index, color -> op(Rc.Bitmap, 60 + index, (3 shl 16) or 1, 1, 4, color) }
+            op(Rc.IntData, 70, 60)
+            bind(70, 4, "picture")
+            root {
+                op(Rc.Custom, 10, -1, text("image"), 1)
+                opProperty(1, 9, 70)
+                fill()
+                height(248)
+                op(Rc.Content, 110)
+                end()
+                end()
+            }
+        }))
+        val placeholder by lazy { ImageBitmap(2, 2) }
+        val shown = mutableListOf<ImageBitmap?>()
+        var extractions = 0
+        val plugin = object : CustomComposablePlugin<State<Int>> {
+            override val name = "image"
+
+            @Composable
+            override fun extract(component: CustomComponentScope): State<Int> {
+                SideEffect { extractions++ }
+                return component.intState(IntProperty(1, -1))
+            }
+
+            @Composable
+            override fun Content(data: State<Int>, component: CustomComponentScope, modifier: Modifier) {
+                val image = component.imageState(data.value).value ?: placeholder
+                SideEffect { if (shown.lastOrNull() !== image) shown += image }
+                Box(modifier)
+            }
+        }
+        val scene = ImageComposeScene(344, 248) {
+            RemoteDocumentPlayer(state, Modifier.fillMaxSize(), customSupport = CustomPluginRegistry(plugin))
+        }
+        fun pixel() = assertNotNull(shown.last()).toPixelMap()[0, 0].toArgb()
+        var time = 0L
+        try {
+            repeat(6) { scene.render(++time * 50_000_000L).close() }
+            assertSame(placeholder, shown.first())
+            assertEquals(colors[0], pixel())
+            val initial = extractions
+            state.intState("picture").value = 61
+            repeat(12) { scene.render(++time * 50_000_000L).close() }
+            assertEquals(colors[1], pixel())
+            state.intState("picture").value = -1
+            repeat(4) { scene.render(++time * 50_000_000L).close() }
+            assertSame(placeholder, shown.last())
+            assertEquals(initial, extractions)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
+    fun lookoutRequiresTypedPropertiesAndDisablesLikesWithoutAnAction() {
+        fun render(tintType: Int): Boolean {
+            val state = RemotePlayerState(CoreDocument.decode(document("Like", layout = true) {
+                val config = text(LookoutComponents.Like)
+                root {
+                    op(Rc.Custom, 10, -1, config, 2)
+                    opProperty(LookoutComponents.Count, 0, 12)
+                    opProperty(LookoutComponents.Tint, tintType, amber)
+                    fill()
+                    height(48)
+                    op(Rc.Content, 110)
+                    end()
+                    end()
+                }
+            }))
+            val scene = ImageComposeScene(344, 248) {
+                RemoteDocumentPlayer(state, Modifier.fillMaxSize(), customSupport = galleryComponents)
+            }
+            fun disabled(node: SemanticsNode): Boolean =
+                SemanticsProperties.Disabled in node.config || node.children.any(::disabled)
+            return try {
+                repeat(4) { scene.render(it * 50_000_000L).close() }
+                scene.semanticsOwners.any { disabled(it.rootSemanticsNode) }
+            } finally {
+                scene.close()
+            }
+        }
+        assertTrue(render(8))
+        assertFalse(render(0))
     }
 
     @Test

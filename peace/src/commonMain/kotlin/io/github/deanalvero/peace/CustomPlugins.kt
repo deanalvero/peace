@@ -1,8 +1,12 @@
 package io.github.deanalvero.peace
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
@@ -37,6 +41,8 @@ public interface CustomComposablePlugin<T : Any> {
     public val handlesClick: Boolean get() = false
     public val probeSize: DpSize? get() = null
 
+    public fun supports(component: CustomComponentScope): Boolean? = null
+
     @Composable
     public fun extract(component: CustomComponentScope): T?
 
@@ -44,15 +50,33 @@ public interface CustomComposablePlugin<T : Any> {
     public fun Content(data: T, component: CustomComponentScope, modifier: Modifier)
 }
 
-public class CustomPluginRegistry(
-    plugins: List<CustomComposablePlugin<*>>,
-    private val fallback: ComposeCustomSupport? = null
+private typealias PluginIndex = Map<String, List<CustomComposablePlugin<*>>>
+
+private fun PluginIndex.withFallback(other: PluginIndex): PluginIndex {
+    if (other.isEmpty()) return this
+    if (isEmpty()) return other
+    return toMutableMap().apply {
+        for ((name, plugins) in other) this[name] = this[name].orEmpty() + plugins
+    }
+}
+
+public class CustomPluginRegistry private constructor(
+    private val entries: PluginIndex,
+    private val fallback: ComposeCustomSupport?
 ) : ComposeCustomSupport {
+    public constructor(plugins: List<CustomComposablePlugin<*>>, fallback: ComposeCustomSupport? = null) : this(
+        plugins.asReversed().groupBy { it.name }.withFallback((fallback as? CustomPluginRegistry)?.entries.orEmpty()),
+        if (fallback is CustomPluginRegistry) fallback.fallback else fallback
+    )
+
     public constructor(vararg plugins: CustomComposablePlugin<*>) : this(plugins.toList())
 
-    private val entries = plugins.associateBy { it.name }
-
-    internal operator fun get(config: String): CustomComposablePlugin<*>? = entries[config]
+    public operator fun plus(other: CustomPluginRegistry): CustomPluginRegistry {
+        require(fallback == null || other.fallback == null || fallback === other.fallback) {
+            "Cannot merge registries with different terminal fallbacks"
+        }
+        return CustomPluginRegistry(other.entries.withFallback(entries), other.fallback ?: fallback)
+    }
 
     @Composable
     override fun Content(
@@ -61,32 +85,51 @@ public class CustomPluginRegistry(
         modifier: Modifier,
         children: @Composable () -> Unit
     ) {
-        Render(config, properties, { modifier }, children)
+        Render(config, properties, LocalCustomComponent.current, { modifier }, children)
     }
 
     @Composable
     internal fun Render(
         config: String,
         properties: List<CustomProperty>,
+        component: CustomComponentScope?,
         modifier: @Composable (Boolean) -> Modifier,
         children: @Composable () -> Unit
     ) {
-        val component = LocalCustomComponent.current
-        val plugin = entries[config]
-        val render = if (plugin != null && component != null) plugin.bind(component) else null
-        val layout = modifier(render != null && plugin?.handlesClick == true)
-        when {
-            render != null -> render(layout)
-            fallback != null -> fallback.Content(config, properties, layout, children)
-            else -> Box(layout) { children() }
+        if (component != null) {
+            val candidates = entries[config].orEmpty()
+            for (index in candidates.indices) {
+                val plugin = candidates[index]
+                val handled = key(index, plugin) {
+                    val scope = if (plugin.handlesClick) component.clickOwner else component
+                    plugin.renderIfSupported(scope, modifier)
+                }
+                if (handled) return
+            }
+        }
+        val layout = modifier(false)
+        CompositionLocalProvider(LocalCustomComponent provides component) {
+            if (fallback != null) fallback.Content(config, properties, layout, children) else Box(layout) { children() }
         }
     }
 }
 
 @Composable
-private fun <T : Any> CustomComposablePlugin<T>.bind(
-    component: CustomComponentScope
-): (@Composable (Modifier) -> Unit)? {
-    val data = extract(component) ?: return null
-    return { modifier -> Content(data, component, modifier) }
+private fun <T : Any> CustomComposablePlugin<T>.renderIfSupported(
+    component: CustomComponentScope,
+    modifier: @Composable (Boolean) -> Modifier
+): Boolean {
+    val supported = supports(component)
+    if (supported == false) return false
+    val size = if (component.isMeasureProbe) probeSize else null
+    if (size != null) {
+        if (supported == null && extract(component) == null) return false
+        Spacer(modifier(false).size(size))
+    } else {
+        val data = extract(component) ?: return false
+        CompositionLocalProvider(LocalCustomComponent provides component) {
+            Content(data, component, modifier(handlesClick))
+        }
+    }
+    return true
 }

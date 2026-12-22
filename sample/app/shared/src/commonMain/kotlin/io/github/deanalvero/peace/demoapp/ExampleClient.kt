@@ -14,6 +14,14 @@ enum class Integration(val requirement: String, val official: String? = null) {
         "Register ${LookoutComponents.Photo} and ${LookoutComponents.Like} to display the document’s images, caption and like count.",
         "The app renders both controls and forwards taps to the document with performClick."
     ),
+    MaterialBar(
+        "Register peaceComponents() with the player. The document handles the actions without a navigation controller.",
+        "The comparison uses the embedded AndroidX Compose player with the same Material components."
+    ),
+    Navigation(
+        "Register peaceComponents() with the player. The current route is available as USER:route.",
+        "The comparison uses the embedded AndroidX Compose player with the same Material components."
+    ),
     Week("Handle click areas 0 and 1 and supply the selected week’s riders array and week index."),
     Cursor("No client code needed for players that dispatch pointer events.",
         "The app forwards pointer positions to the chart’s event handlers."),
@@ -33,7 +41,9 @@ enum class Integration(val requirement: String, val official: String? = null) {
     Sound("Handle sound requests and write the frequency, channel and byte count to USER:request. This gallery is silent.",
         "The app handles inspectNote and uses the embedded WAV data for the readout."),
     Geometry("No client code needed on a player with 3D support.",
-        "The alpha25 Compose canvas skips the 3D geometry.")
+        "The alpha25 Compose canvas skips the 3D geometry.");
+
+    val usesMaterialComponents: Boolean get() = this == MaterialBar || this == Navigation
 }
 
 internal val Sample.integration: Integration
@@ -42,6 +52,8 @@ internal val Sample.integration: Integration
         Sample.Light -> Integration.Divider
         Sample.Fares -> Integration.Fare
         Sample.Lookout -> Integration.Lookout
+        Sample.TopBar, Sample.BottomBar -> Integration.MaterialBar
+        Sample.Timetable, Sample.IslandGuide, Sample.TicketOffice -> Integration.Navigation
         Sample.BarChart -> Integration.Week
         Sample.LineChart -> Integration.Cursor
         Sample.StationClock -> Integration.Clock

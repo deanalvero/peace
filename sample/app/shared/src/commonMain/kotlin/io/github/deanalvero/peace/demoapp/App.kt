@@ -26,9 +26,10 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,7 +48,6 @@ import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.calculateThreePaneScaffoldValue
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -62,7 +62,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -80,7 +79,6 @@ internal val secondary = Color(0xff536865)
 internal val rule = Color(0xffdee5df)
 private val canvas = Color(0xfff6f8f5)
 
-@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
 @Preview
 fun App(official: OfficialRenderer? = null) {
@@ -89,42 +87,8 @@ fun App(official: OfficialRenderer? = null) {
         val pick = rememberRcPicker(gallery::open)
         var exportFailed by remember { mutableStateOf(false) }
         val export = rememberRcExporter { exportFailed = true }
-        val list = rememberLazyListState()
-        LaunchedEffect(gallery.imported) {
-            if (gallery.imported != null) list.requestScrollToItem(0)
-        }
-        val directive = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
-        val dual = directive.maxHorizontalPartitions > 1
-        val destination = if (gallery.showingDetail) ListDetailPaneScaffoldRole.Detail else ListDetailPaneScaffoldRole.List
-        val value = calculateThreePaneScaffoldValue(
-            maxHorizontalPartitions = directive.maxHorizontalPartitions,
-            adaptStrategies = ListDetailPaneScaffoldDefaults.adaptStrategies(),
-            currentDestination = ThreePaneScaffoldDestinationItem<Nothing>(destination)
-        )
-        if (LocalNavigationEventDispatcherOwner.current != null) {
-            NavigationBackHandler(
-                state = rememberNavigationEventState(NavigationEventInfo.None),
-                isBackEnabled = !dual && gallery.showingDetail,
-                onBackCompleted = gallery::showList
-            )
-        }
         Surface(Modifier.fillMaxSize()) {
-            ListDetailPaneScaffold(
-                directive = directive,
-                value = value,
-                modifier = Modifier.safeContentPadding(),
-                listPane = {
-                    AnimatedPane(Modifier.preferredWidth(308.dp)) {
-                        Catalogue(list, gallery, dual, pick)
-                    }
-                },
-                detailPane = {
-                    AnimatedPane {
-                        val item = gallery.selected
-                        key(item) { Detail(item, dual, gallery::showList, export, official) }
-                    }
-                }
-            )
+            GalleryContent(gallery, pick, export, official)
         }
         if (exportFailed) {
             AlertDialog(
@@ -145,27 +109,105 @@ fun App(official: OfficialRenderer? = null) {
     }
 }
 
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
 @Composable
-private fun Catalogue(list: LazyListState, gallery: GalleryModel, dual: Boolean, pick: () -> Unit) {
-    Column(Modifier.fillMaxSize().background(Color.White)) {
-        Row(Modifier.fillMaxWidth().padding(22.dp, 22.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text("Peace", fontSize = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-1).sp)
-                Text("Remote Compose", color = secondary, fontSize = 14.sp)
-            }
-            val uriHandler = LocalUriHandler.current
-            IconButton(onClick = { uriHandler.openUri("https://github.com/deanalvero/peace") }) {
-                Icon(Icons.Filled.Code, contentDescription = "View Peace on GitHub")
-            }
-            Text("0.1.0", Modifier.background(canvas, RoundedCornerShape(8.dp)).padding(8.dp, 5.dp), fontSize = 12.sp)
+internal fun GalleryContent(
+    gallery: GalleryModel,
+    pick: () -> Unit,
+    export: (SampleFile) -> Unit,
+    official: OfficialRenderer?
+) {
+    val screen = gallery.screen
+    val fullScreen = screen is GalleryScreen.FullScreen
+    val window = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
+    val directive = if (fullScreen) window.copy(maxHorizontalPartitions = 1) else window
+    val dual = directive.maxHorizontalPartitions > 1
+    val back = { gallery.back(dual) }
+    if (LocalNavigationEventDispatcherOwner.current != null) {
+        NavigationBackHandler(
+            state = rememberNavigationEventState(NavigationEventInfo.None),
+            isBackEnabled = screen != GalleryScreen.Home,
+            onBackCompleted = back
+        )
+    }
+    val sample = when (screen) {
+        GalleryScreen.Home -> {
+            Box(Modifier.safeContentPadding()) { GalleryHome(gallery, pick) }
+            return
         }
-        Button(
-            onClick = pick,
-            enabled = !gallery.importing,
-            modifier = Modifier.fillMaxWidth().padding(start = 22.dp, end = 22.dp, bottom = 16.dp),
-            shape = RoundedCornerShape(12.dp)
+        is GalleryScreen.Catalogue -> screen.sample
+        is GalleryScreen.Detail -> when (val item = screen.item) {
+            is Sample -> item
+            is ImportedDocument -> {
+                Box(Modifier.safeContentPadding()) {
+                    Detail(item, false, gallery::home, export, official)
+                }
+                return
+            }
+        }
+        is GalleryScreen.FullScreen -> screen.sample
+    }
+    val list = key(sample.section) { rememberLazyListState() }
+    val destination = if (screen is GalleryScreen.Catalogue) {
+        ListDetailPaneScaffoldRole.List
+    } else {
+        ListDetailPaneScaffoldRole.Detail
+    }
+    val value = calculateThreePaneScaffoldValue(
+        maxHorizontalPartitions = directive.maxHorizontalPartitions,
+        adaptStrategies = ListDetailPaneScaffoldDefaults.adaptStrategies(),
+        currentDestination = ThreePaneScaffoldDestinationItem<Nothing>(destination)
+    )
+    ListDetailPaneScaffold(
+        directive = directive,
+        value = value,
+        modifier = Modifier.safeContentPadding(),
+        listPane = {
+            AnimatedPane(Modifier.preferredWidth(308.dp)) {
+                Catalogue(list, sample, dual, gallery::home, gallery::show)
+            }
+        },
+        detailPane = {
+            AnimatedPane {
+                key(sample) {
+                    Box(Modifier.fillMaxSize()) {
+                        Detail(sample, dual, back, export, official, fullScreen) { gallery.show(sample) }
+                        if (fullScreen) ExitFullScreen(back, Modifier.align(Alignment.TopEnd))
+                    }
+                }
+            }
+        }
+    )
+}
+
+@Composable
+private fun ExitFullScreen(exit: () -> Unit, modifier: Modifier = Modifier) {
+    IconButton(
+        onClick = exit,
+        modifier = modifier.padding(8.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(24.dp))
+    ) {
+        Icon(Icons.Filled.FullscreenExit, contentDescription = "Exit full screen")
+    }
+}
+
+@Composable
+private fun Catalogue(
+    list: LazyListState,
+    selected: Sample,
+    dual: Boolean,
+    home: () -> Unit,
+    show: (Sample) -> Unit
+) {
+    val section = selected.section
+    Column(Modifier.fillMaxSize().background(Color.White)) {
+        Row(
+            Modifier.fillMaxWidth().padding(10.dp, 16.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(if (gallery.importing) "Opening…" else "Import .rc")
+            IconButton(onClick = home) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back to gallery")
+            }
+            Text(section.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         }
         HorizontalDivider(color = rule)
         LazyColumn(
@@ -173,36 +215,19 @@ private fun Catalogue(list: LazyListState, gallery: GalleryModel, dual: Boolean,
             contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 20.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            gallery.imported?.let { document ->
-                item(key = "import") {
-                    val active = dual && gallery.selected === document
-                    Column(
-                        Modifier.fillMaxWidth().padding(top = 8.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (active) pine else canvas)
-                            .clickable(role = Role.Button) { gallery.show(document) }.padding(14.dp)
-                    ) {
-                        Text(
-                            document.title, color = if (active) Color.White else pine, fontWeight = FontWeight.SemiBold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                        Text(document.feature, color = if (active) Color(mint) else secondary, fontSize = 13.sp)
-                    }
-                }
-            }
             item(key = "examples") {
                 Text(
-                    "EXAMPLES   /   ${Sample.entries.size}",
+                    "EXAMPLES   /   ${section.samples.size}",
                     Modifier.padding(start = 10.dp, top = 16.dp, bottom = 4.dp),
                     fontSize = 11.sp, fontWeight = FontWeight.Bold, color = secondary, letterSpacing = 1.5.sp
                 )
             }
-            items(Sample.entries, key = { it.name }) { item ->
-                val active = dual && gallery.selected == item
+            items(section.samples, key = { it.name }) { item ->
+                val active = dual && selected == item
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                         .background(if (active) pine else Color.Transparent)
-                        .clickable(role = Role.Button) { gallery.show(item) }.padding(12.dp),
+                        .clickable(role = Role.Button) { show(item) }.padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -259,6 +284,23 @@ private fun Emblem(item: Sample) {
                 line(18, 16, 27, 25)
                 dot(13, 31, 2)
                 line(19, 31, 32, 31)
+            }
+            Sample.TopBar, Sample.BottomBar -> {
+                val y = if (item == Sample.TopBar) 13 else 29
+                for (dy in listOf(-4, 4)) line(9, y + dy, 33, y + dy)
+                for (x in listOf(9, 33)) line(x, y - 4, x, y + 4)
+                if (item == Sample.TopBar) line(13, y, 21, y)
+                else for (x in 15..27 step 6) dot(x, y, 2)
+            }
+            Sample.Timetable, Sample.IslandGuide, Sample.TicketOffice -> {
+                for (x in listOf(10, 32)) line(x, 11, x, 31)
+                for (y in listOf(11, 17, 31)) line(10, y, 32, y)
+                if (item == Sample.IslandGuide) line(16, 17, 16, 31)
+                else if (item == Sample.Timetable) for (x in 15..27 step 6) dot(x, 26, 2)
+                else {
+                    line(17, 24, 20, 27)
+                    line(20, 27, 26, 21)
+                }
             }
             Sample.BarChart -> {
                 line(10, 30, 32, 30)
@@ -413,49 +455,60 @@ internal fun Detail(
     wide: Boolean,
     back: () -> Unit,
     export: (SampleFile) -> Unit,
-    official: OfficialRenderer?
+    official: OfficialRenderer?,
+    fullScreen: Boolean = false,
+    launch: (() -> Unit)? = null
 ) {
     var selected by rememberSaveable { mutableStateOf(ExampleTab.Preview.name) }
     val file = if (item is Sample) loadResult(item) { item.file() } else null
     val tab = when {
         item !is Sample -> ExampleTab.Preview
-        selected == ExampleTab.Creator.name -> ExampleTab.Creator
+        !fullScreen && selected == ExampleTab.Creator.name -> ExampleTab.Creator
         selected == ExampleTab.Official.name && official != null -> ExampleTab.Official
         else -> ExampleTab.Preview
     }
     Column(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = if (wide) 32.dp else 16.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                if (!wide) TextButton(onClick = back) { Text("‹   Examples") }
-                Spacer(Modifier.weight(1f).height(26.dp))
-                if (item is Sample) {
-                    val ready = file?.getOrNull()
-                    TextButton(enabled = ready != null, onClick = { ready?.let(export) }) { Text("Export .rc") }
+        if (!fullScreen) {
+            Column(Modifier.fillMaxWidth().background(Color.White).padding(horizontal = if (wide) 32.dp else 16.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    if (!wide) TextButton(onClick = back) {
+                        Text(if (item is ImportedDocument) "‹   Gallery" else "‹   Examples")
+                    }
+                    Spacer(Modifier.weight(1f).height(26.dp))
+                    if (item is Sample) {
+                        if (item.section == GallerySection.Apps && tab != ExampleTab.Creator && launch != null) {
+                            IconButton(onClick = launch) {
+                                Icon(Icons.Filled.Fullscreen, contentDescription = "Open full screen")
+                            }
+                        }
+                        val ready = file?.getOrNull()
+                        TextButton(enabled = ready != null, onClick = { ready?.let(export) }) { Text("Export .rc") }
+                    }
+                }
+                Text(
+                    item.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+                Text(item.feature, color = secondary)
+                Row(
+                    Modifier.selectableGroup().horizontalScroll(rememberScrollState()).padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Tab("Preview", tab == ExampleTab.Preview) { selected = ExampleTab.Preview.name }
+                    if (item is Sample) {
+                        if (official != null) Tab("Official", tab == ExampleTab.Official) { selected = ExampleTab.Official.name }
+                        Tab("Creator", tab == ExampleTab.Creator) { selected = ExampleTab.Creator.name }
+                    }
                 }
             }
-            Text(
-                item.title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
-            )
-            Text(item.feature, color = secondary)
-            Row(
-                Modifier.selectableGroup().horizontalScroll(rememberScrollState()).padding(top = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Tab("Preview", tab == ExampleTab.Preview) { selected = ExampleTab.Preview.name }
-                if (item is Sample) {
-                    if (official != null) Tab("Official", tab == ExampleTab.Official) { selected = ExampleTab.Official.name }
-                    Tab("Creator", tab == ExampleTab.Creator) { selected = ExampleTab.Creator.name }
-                }
-            }
+            HorizontalDivider(color = rule)
         }
-        HorizontalDivider(color = rule)
         when {
             item is ImportedDocument -> PreviewPanel(item)
             item is Sample && tab == ExampleTab.Creator -> CreatorPanel(item)
             else -> Loaded(file) { source ->
-                if (tab == ExampleTab.Official && official != null) OfficialPanel(source, official)
-                else PreviewPanel(source.sample, source)
+                if (tab == ExampleTab.Official && official != null) OfficialPanel(source, official, fullScreen)
+                else PreviewPanel(source.sample, source, fullScreen)
             }
         }
     }

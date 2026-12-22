@@ -12,6 +12,7 @@ kotlin {
 }
 dependencies {
     implementation(project(":sample:app:shared"))
+    implementation(project(":peace-custom-components"))
 
     implementation(libs.androidx.activity.compose)
     implementation("androidx.compose.remote:remote-core:1.0.0-alpha25")

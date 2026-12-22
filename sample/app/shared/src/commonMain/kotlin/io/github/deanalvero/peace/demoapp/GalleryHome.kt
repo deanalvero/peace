@@ -1,0 +1,189 @@
+package io.github.deanalvero.peace.demoapp
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.filled.Code
+import androidx.compose.material.icons.filled.FileOpen
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+internal fun GalleryHome(gallery: GalleryModel, pick: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        val wide = maxWidth >= 1000.dp
+        Column(
+            Modifier.widthIn(max = if (wide) 1080.dp else 560.dp).fillMaxWidth()
+                .verticalScroll(rememberScrollState()).padding(if (wide) 36.dp else 16.dp),
+            verticalArrangement = Arrangement.spacedBy(if (wide) 24.dp else 14.dp)
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        "Peace", Modifier.semantics { heading() },
+                        fontSize = if (wide) 48.sp else 36.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = (-1).sp
+                    )
+                    Text("Remote Compose gallery", color = secondary, style = MaterialTheme.typography.bodyLarge)
+                }
+                val uriHandler = LocalUriHandler.current
+                IconButton(onClick = { uriHandler.openUri("https://github.com/deanalvero/peace") }) {
+                    Icon(Icons.Filled.Code, contentDescription = "View Peace on GitHub")
+                }
+            }
+            if (wide) {
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    for (section in GallerySection.entries) {
+                        SectionCard(section, wide, gallery::browse, Modifier.weight(1f).fillMaxHeight())
+                    }
+                }
+            } else {
+                for (section in GallerySection.entries) {
+                    SectionCard(section, wide, gallery::browse, Modifier.fillMaxWidth())
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(onClick = pick, enabled = !gallery.importing, shape = RoundedCornerShape(12.dp)) {
+                    Icon(Icons.Filled.FileOpen, contentDescription = null, Modifier.size(18.dp))
+                    Text(if (gallery.importing) "Opening…" else "Import .rc", Modifier.padding(start = 8.dp))
+                }
+                gallery.imported?.let { document ->
+                    TextButton(onClick = { gallery.show(document) }) {
+                        Text(document.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(
+    section: GallerySection,
+    wide: Boolean,
+    browse: (GallerySection) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tint = when (section) {
+        GallerySection.Peace -> Color(mint)
+        GallerySection.Components -> Color(0xfff8d7a3)
+        GallerySection.Apps -> Color(0xffc1d7fc)
+    }
+    Card(
+        onClick = { browse(section) },
+        modifier = modifier,
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = tint, contentColor = pine)
+    ) {
+        if (wide) {
+            SectionArt(section, Modifier.fillMaxWidth().height(176.dp).padding(top = 20.dp))
+            SectionText(section, wide, Modifier.padding(22.dp))
+        } else {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                SectionArt(section, Modifier.size(62.dp))
+                SectionText(section, wide, Modifier.weight(1f).padding(start = 12.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionText(section: GallerySection, wide: Boolean, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                section.title, Modifier.weight(1f),
+                style = if (wide) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, Modifier.size(20.dp))
+        }
+        Text(section.description, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun SectionArt(section: GallerySection, modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val scale = size.minDimension / 128f
+        val white = Color(0xfffffbec)
+        val teal = Color(0xff41847c)
+        fun block(x: Float, y: Float, w: Float, h: Float, radius: Float, color: Color) {
+            drawRoundRect(color, Offset(x, y), Size(w, h), CornerRadius(radius))
+        }
+        withTransform({
+            translate((size.width - size.minDimension) / 2f, (size.height - size.minDimension) / 2f)
+            scale(scale, scale, Offset.Zero)
+        }) {
+            when (section) {
+                GallerySection.Peace -> {
+                    drawCircle(Color(amber), 22f, Offset(87f, 38f))
+                    drawCircle(white, 10f, Offset(28f, 38f))
+                    block(12f, 36f, 40f, 9f, 5f, white)
+                    block(48f, 57f, 70f, 45f, 22f, teal)
+                    block(10f, 48f, 65f, 54f, 27f, pine)
+                    block(5f, 81f, 118f, 24f, 12f, Color(0xff75b9bf))
+                    block(22f, 87f, 30f, 4f, 2f, white)
+                    block(64f, 95f, 38f, 4f, 2f, white)
+                }
+                GallerySection.Components -> {
+                    block(12f, 18f, 104f, 40f, 12f, pine)
+                    drawCircle(Color(amber), 9f, Offset(32f, 38f))
+                    block(50f, 35f, 48f, 6f, 3f, white)
+                    block(12f, 68f, 42f, 42f, 12f, white)
+                    block(22f, 86f, 22f, 6f, 3f, pine)
+                    block(30f, 78f, 6f, 22f, 3f, pine)
+                    block(63f, 74f, 53f, 30f, 15f, teal)
+                    drawCircle(white, 10f, Offset(100f, 89f))
+                }
+                GallerySection.Apps -> {
+                    block(6f, 24f, 98f, 76f, 12f, teal)
+                    block(12f, 30f, 86f, 64f, 8f, white)
+                    block(21f, 40f, 45f, 6f, 3f, pine)
+                    for (y in 56..80 step 12) block(21f, y.toFloat(), 34f, 4f, 2f, teal)
+                    block(62f, 10f, 60f, 108f, 13f, pine)
+                    block(68f, 16f, 48f, 96f, 9f, Color(mint))
+                    drawCircle(Color(amber), 14f, Offset(92f, 46f))
+                    block(76f, 68f, 32f, 5f, 2.5f, pine)
+                    for (x in 78..106 step 14) drawCircle(teal, 4f, Offset(x.toFloat(), 99f))
+                }
+            }
+        }
+    }
+}

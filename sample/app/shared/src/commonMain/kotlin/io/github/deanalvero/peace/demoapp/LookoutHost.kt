@@ -82,7 +82,8 @@ private object LikePlugin : CustomComposablePlugin<Like> {
 private val photoComponents = CustomPluginRegistry(PhotoPlugin)
 private val likeComponents = CustomPluginRegistry(listOf(LikePlugin), fallback = fareComponents)
 
-internal val galleryComponents = photoComponents + likeComponents
+internal val lookoutComponents = photoComponents + likeComponents
+internal val galleryComponents = lookoutComponents + navigationComponents
 
 @Composable
 fun PhotoCard(

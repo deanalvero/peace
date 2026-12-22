@@ -41,6 +41,9 @@ internal object AndroidOfficialRenderer : OfficialRenderer {
         } catch (error: Exception) {
             throw IllegalArgumentException("AndroidX could not open this example. " + error.message.orEmpty(), error)
         }
+        if (client.integration.usesMaterialComponents) {
+            return { modifier, _ -> OfficialNavigation(document.document, modifier) }
+        }
         val host = OfficialHost(document, client, clock, RcResolver { resolve(it) })
         return { modifier, debug -> host.Render(modifier, debug) }
     }

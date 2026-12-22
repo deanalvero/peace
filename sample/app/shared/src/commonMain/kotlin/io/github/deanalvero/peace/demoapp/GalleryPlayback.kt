@@ -20,6 +20,16 @@ internal class GalleryPlayback(
         private set
     private var checkedIn = false
 
+    val customSupport = when (item) {
+        is ImportedDocument -> galleryComponents
+        is Sample -> when (item.integration) {
+            Integration.Lookout -> lookoutComponents
+            Integration.Fare -> fareComponents
+            Integration.MaterialBar, Integration.Navigation -> navigationComponents
+            else -> null
+        }
+    }
+
     val host: RemotePlayerHost = when (item) {
         Sample.Beacon -> BeaconHost()
         Sample.Chime -> ChimeHost(player)

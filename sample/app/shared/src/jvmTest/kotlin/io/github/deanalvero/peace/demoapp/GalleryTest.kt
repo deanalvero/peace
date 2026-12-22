@@ -15,8 +15,14 @@ class GalleryTest {
             val source = Res.readBytes(file).decodeToString()
             assertTrue(source.contains("fun "), file)
             val document = sample.decode()
-            assertEquals(344, document.width, sample.title)
-            assertEquals(248, document.height, sample.title)
+            val expected = when (sample) {
+                Sample.TopBar -> 344 to 64
+                Sample.BottomBar -> 344 to 80
+                Sample.Timetable, Sample.TicketOffice -> 344 to 496
+                Sample.IslandGuide -> 720 to 512
+                else -> 344 to 248
+            }
+            assertEquals(expected, document.width to document.height, sample.title)
         }
         assertEquals(304, CoreDocument.decode(coachDocument()).width)
         assertEquals(48, CoreDocument.decode(travellersDocument()).height)

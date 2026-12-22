@@ -63,6 +63,7 @@ kotlin {
         commonMain.dependencies {
             api(project(":sample:core"))
             implementation(project(":peace"))
+            implementation(project(":peace-custom-components"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)

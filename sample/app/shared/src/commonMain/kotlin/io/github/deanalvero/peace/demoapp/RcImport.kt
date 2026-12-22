@@ -55,25 +55,48 @@ internal fun decodeImport(name: String?, read: () -> ByteArray): ImportedDocumen
     return ImportedDocument(title, document)
 }
 
+internal sealed interface GalleryScreen {
+    data object Home : GalleryScreen
+    data class Catalogue(val sample: Sample) : GalleryScreen
+    data class Detail(val item: GalleryItem) : GalleryScreen
+    data class FullScreen(val sample: Sample) : GalleryScreen
+}
+
 internal class GalleryModel : ViewModel() {
-    var selected by mutableStateOf<GalleryItem>(Sample.Pass)
+    var screen by mutableStateOf<GalleryScreen>(GalleryScreen.Home)
         private set
     var imported by mutableStateOf<ImportedDocument?>(null)
-        private set
-    var showingDetail by mutableStateOf(false)
         private set
     var importing by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
         private set
 
-    fun show(item: GalleryItem) {
-        selected = item
-        showingDetail = true
+    fun browse(section: GallerySection) {
+        screen = GalleryScreen.Catalogue(section.samples.first())
     }
 
-    fun showList() {
-        showingDetail = false
+    fun show(item: GalleryItem) {
+        screen = if (item is Sample && item.section == GallerySection.Apps) {
+            GalleryScreen.FullScreen(item)
+        } else {
+            GalleryScreen.Detail(item)
+        }
+    }
+
+    fun home() {
+        screen = GalleryScreen.Home
+    }
+
+    fun back(dual: Boolean) {
+        screen = when (val current = screen) {
+            is GalleryScreen.FullScreen -> GalleryScreen.Detail(current.sample)
+            is GalleryScreen.Detail -> {
+                val sample = current.item as? Sample
+                if (!dual && sample != null) GalleryScreen.Catalogue(sample) else GalleryScreen.Home
+            }
+            is GalleryScreen.Catalogue, GalleryScreen.Home -> GalleryScreen.Home
+        }
     }
 
     fun dismissError() {

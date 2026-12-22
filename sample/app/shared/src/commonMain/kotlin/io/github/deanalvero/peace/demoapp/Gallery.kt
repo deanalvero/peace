@@ -13,8 +13,13 @@ internal enum class Sample(
     Pass("Rail pass", "Actions and state", "Tap Check in to update the ticket through a named action.", Color(0xfff8d7a3), ::railPass),
     Light("Day and night", "Images and gestures", "Drag the divider to reveal one of two embedded images.", Color(0xffc1d7fc), ::light),
     Orbit("Orbit", "Matrix animation", "A rotation and translation move the planet around the sun every eight seconds.", Color(0xffcbc8f2), ::orbit),
-    Fares("Fares", "Nested documents", "Change the passenger count or class. The child documents update the total.", Color(0xffb9e1cc), ::fares),
+    TopBar("Top app bar", "Title and action slots", "Tap Save to bookmark the route. The action and the heading update together.", Color(0xffcbc8f2), ::topBar),
+    BottomBar("Navigation bar", "Selection without a controller", "Choose a stop. The bar uses a text property to track your selection.", Color(0xfff8d7a3), ::bottomBar),
+    Fares("Fares", "Custom passenger counter", "Change the passenger count or class. The child documents update the total.", Color(0xffb9e1cc), ::fares),
     Lookout("Lookout", "Custom plugins and images", "Tap the view to change it, or like it. The app draws both controls with Material and reads the pictures from the document.", Color(0xffc1d7fc), ::lookout),
+    Timetable("Rail timetable", "Scaffold and navigation bar", "Switch between departures, arrivals and the platform guide.", Color(0xfff8d7a3), ::timetable),
+    IslandGuide("Island guide", "Adaptive navigation", "Choose a place and resize the window. At 600 × 480 dp or larger the bar becomes a rail.", Color(0xffc1d7fc), ::islandGuide),
+    TicketOffice("Ticket office", "Navigation and Back", "Open your seat, check the baggage rules and use Back to retrace your steps.", Color(0xffb9e1cc), ::ticketOffice),
     BarChart("Bar chart", "Named arrays and totals", "Switch weeks to update all seven bars and the total in one state edit. Orange marks weekends.", Color(0xfff8d7a3), ::barChart),
     LineChart("Line chart", "Pointer events and lookups", "Tap or drag along the route to inspect each station’s elevation.", Color(0xffb9e1cc), ::lineChart),
     FareTable("Fare table", "Sortable columns", "Tap a column heading to sort, then tap it again to reverse the order.", Color(0xffc1d7fc), ::fareTable),
@@ -44,5 +49,20 @@ internal enum class Sample(
     Tiles("Patchwork", "Parameterized macros", "Each pair of coordinates expands the same two-circle pattern.", Color(0xffcbc8f2), ::tiles),
     Trail("Station guide", "Scrollable layouts", "Scroll inside the card to explore all eleven stations on the route.", Color(0xffc7e3ae), ::trail)
 }
+
+internal enum class GallerySection(val title: String, val description: String) {
+    Peace("Peace examples", "Explore drawing, layouts and gestures with the base player."),
+    Components("Custom components", "Try individual controls built with Compose plugins."),
+    Apps("Full-screen apps", "Explore navigation and adaptive layouts in three apps.");
+
+    val samples by lazy { Sample.entries.filter { it.section == this } }
+}
+
+internal val Sample.section: GallerySection
+    get() = when (integration) {
+        Integration.Fare, Integration.Lookout, Integration.MaterialBar -> GallerySection.Components
+        Integration.Navigation -> GallerySection.Apps
+        else -> GallerySection.Peace
+    }
 
 internal suspend fun Sample.decode(): CoreDocument = file().decode()

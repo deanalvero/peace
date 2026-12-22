@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -92,28 +93,36 @@ internal fun <T> Loaded(item: Result<T>?, content: @Composable (T) -> Unit) {
 }
 
 @Composable
-internal fun PreviewPanel(item: GalleryItem, source: SampleFile? = null) {
+private fun PlayerPanel(fullScreen: Boolean, content: @Composable () -> Unit) {
+    val scroll = rememberScrollState()
+    val frame = if (fullScreen) Modifier else Modifier.verticalScroll(scroll).padding(14.dp, 28.dp)
+    Column(Modifier.fillMaxSize().then(frame), horizontalAlignment = Alignment.CenterHorizontally) {
+        content()
+    }
+}
+
+@Composable
+internal fun PreviewPanel(item: GalleryItem, source: SampleFile? = null, fullScreen: Boolean = false) {
     var debug by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp, 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    PlayerPanel(fullScreen) {
         Loaded(item, {
             when (item) {
                 is Sample -> source?.decode() ?: item.decode()
                 is ImportedDocument -> item.document
             }
         }) { document ->
-            val panelWidth = if (item is Sample) 344 else document.width.coerceIn(344, 720)
+            val panelWidth = document.width.coerceIn(344, 720)
             Column(
-                Modifier.widthIn(max = panelWidth.dp).fillMaxWidth(),
+                if (fullScreen) Modifier.fillMaxSize() else Modifier.widthIn(max = panelWidth.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                key(revision) { PreviewCard(document, item, debug) }
-                PlayerControls(debug, { debug = it }, { revision++ })
-                if (item is Sample) ClientRequirements(item)
-                DocumentDetails(document)
+                key(revision) { PreviewCard(document, item, debug, fullScreen) }
+                if (!fullScreen) {
+                    PlayerControls(debug, { debug = it }, { revision++ })
+                    if (item is Sample) ClientRequirements(item)
+                    DocumentDetails(document)
+                }
             }
         }
     }
@@ -130,28 +139,32 @@ private fun PlayerControls(debug: Boolean, showBounds: (Boolean) -> Unit, reset:
 }
 
 @Composable
-internal fun OfficialPanel(source: SampleFile, renderer: OfficialRenderer) {
+internal fun OfficialPanel(source: SampleFile, renderer: OfficialRenderer, fullScreen: Boolean = false) {
     var debug by remember(source) { mutableStateOf(false) }
     var revision by remember(source) { mutableIntStateOf(0) }
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp, 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    PlayerPanel(fullScreen) {
+        val material = source.sample.integration.usesMaterialComponents
+        val document = if (material) remember(source) { source.decode() } else null
         Column(
-            Modifier.widthIn(max = 344.dp).fillMaxWidth(),
+            if (fullScreen) Modifier.fillMaxSize() else Modifier.widthIn(max = (document?.width ?: 344).dp).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
             key(source, revision, debug) {
-                val card = Modifier.fitDocument(344, 248).clip(RoundedCornerShape(20.dp)).fillMaxSize()
+                val size = if (document == null) Modifier.fitDocument(344, 248)
+                else Modifier.previewSize(document, source.sample)
+                val card = if (fullScreen) Modifier else size.clip(RoundedCornerShape(20.dp))
                 val client = remember { ExampleClient(source.sample.integration) }
                 Loaded(source, { renderer.open(source.bytes, client, ::resolveSampleDocument) }) { render ->
-                    render(card, debug)
+                    render(card.fillMaxSize(), debug)
                     client.status?.let { Text(it) }
                 }
             }
-            Text("AndroidX Remote Compose 1.0.0-alpha25", style = MaterialTheme.typography.titleSmall)
-            ClientRequirements(source.sample, official = true)
-            PlayerControls(debug, { debug = it }, { revision++ })
+            if (!fullScreen) {
+                Text("AndroidX Remote Compose 1.0.0-alpha25", style = MaterialTheme.typography.titleSmall)
+                ClientRequirements(source.sample, official = true)
+                if (material) TextButton(onClick = { revision++ }) { Text("Reset") }
+                else PlayerControls(debug, { debug = it }, { revision++ })
+            }
         }
     }
 }
@@ -194,6 +207,13 @@ private fun DocumentDetails(document: CoreDocument) {
     }
 }
 
+private fun Modifier.previewSize(document: CoreDocument, item: GalleryItem): Modifier {
+    if (item is Sample && item.integration == Integration.Navigation) {
+        return fillMaxWidth().height(document.height.dp)
+    }
+    return fitDocument(document.width.takeIf { it > 0 } ?: 344, document.height.takeIf { it > 0 } ?: 248)
+}
+
 private fun Modifier.fitDocument(width: Int, height: Int): Modifier = layout { measurable, constraints ->
     val w = width.dp.roundToPx().coerceIn(1, 8191)
     val h = height.dp.roundToPx().coerceIn(1, 8191)
@@ -209,19 +229,21 @@ private fun Modifier.fitDocument(width: Int, height: Int): Modifier = layout { m
 }
 
 @Composable
-private fun PreviewCard(document: CoreDocument, item: GalleryItem, debug: Boolean) {
-    val imported = item is ImportedDocument
+private fun PreviewCard(document: CoreDocument, item: GalleryItem, debug: Boolean, fullScreen: Boolean) {
     val player = rememberRemotePlayerState(document)
     val haptics = LocalHapticFeedback.current
     val playback = remember(item, player, haptics) {
         GalleryPlayback(item, player) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     }
-    val card = Modifier.fitDocument(document.width.takeIf { it > 0 } ?: 344, document.height.takeIf { it > 0 } ?: 248).then(
-        if (imported) Modifier.background(Color.White) else Modifier.clip(RoundedCornerShape(20.dp))
-    )
+    val card = when {
+        fullScreen -> Modifier
+        item is ImportedDocument -> Modifier.previewSize(document, item).background(Color.White)
+        else -> Modifier.previewSize(document, item).clip(RoundedCornerShape(20.dp))
+    }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
         GalleryPlayer(playback, card.fillMaxSize(), debug)
     }
+    if (fullScreen) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val hint = if (item is Sample) item.hint else "Playing a local file. External resources are disabled."
         Text(playback.status ?: hint, style = MaterialTheme.typography.bodyLarge)
@@ -241,7 +263,7 @@ internal fun GalleryPlayer(playback: GalleryPlayback, modifier: Modifier, debug:
             modifier = modifier,
             debugMode = if (debug) 1 else 0,
             bitmapLoader = SampleImages,
-            customSupport = galleryComponents,
+            customSupport = playback.customSupport,
             rcResolver = fareDocuments,
             onAction = playback::action,
             onNamedAction = playback::namedAction

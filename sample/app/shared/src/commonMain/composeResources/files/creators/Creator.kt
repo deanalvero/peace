@@ -1,5 +1,7 @@
 package io.github.deanalvero.peace.demoapp
 
+import io.github.deanalvero.peace.components.PeaceComponents as Ui
+
 internal fun document(
     description: String,
     layout: Boolean = false,
@@ -184,6 +186,82 @@ internal class Creator {
         end()
     }
 
+    fun component(
+        config: String,
+        vararg strings: Pair<Int, String>,
+        textIds: Map<Int, Int> = emptyMap(),
+        routeOutput: Int? = null,
+        modifiers: Creator.() -> Unit = {},
+        content: Creator.() -> Unit = {}
+    ) {
+        val ids = strings.map { (key, value) -> key to text(value) }
+        val count = ids.size + textIds.size + if (routeOutput == null) 0 else 1
+        op(Rc.Custom, nodeId(), -1, text(config), count)
+        for ((key, id) in ids) opProperty(key, 2, id)
+        for ((key, id) in textIds) opProperty(key, 2, id)
+        if (routeOutput != null) opProperty(Ui.CurrentRoute, 4, routeOutput)
+        modifiers()
+        op(Rc.Content, nodeId())
+        content()
+        end()
+        end()
+    }
+
+    fun screen() {
+        fill()
+        op(Rc.Height, 1, 1.f)
+    }
+
+    fun page(color: Int) {
+        screen()
+        background(color)
+        op(Rc.Scroll, 0, 0.f, ref(61), ref(62))
+        end()
+    }
+
+    fun navigation(start: String, content: Creator.() -> Unit) {
+        val route = text(start)
+        bind(route, 0, "route")
+        root {
+            component(
+                Ui.NavController,
+                Ui.StartDestination to start,
+                routeOutput = route,
+                modifiers = { screen() },
+                content = content
+            )
+        }
+    }
+
+    fun destination(route: String, title: String, content: Creator.() -> Unit) {
+        component(Ui.Destination, Ui.Route to route, Ui.Title to title, content = content)
+    }
+
+    fun tab(route: String, label: String, icon: Creator.() -> Unit) {
+        component(Ui.NavigationItem, Ui.Route to route, Ui.Label to label) {
+            drawing(24, 24) {
+                color(0xff153d39)
+                stroke(2)
+                icon()
+            }
+        }
+    }
+
+    fun drawing(width: Int, height: Int, draw: Creator.() -> Unit) {
+        op(Rc.Canvas, nodeId(), -1)
+        width(width)
+        height(height)
+        op(Rc.Content, nodeId())
+        op(Rc.CanvasContent, nodeId())
+        op(Rc.Save)
+        op(Rc.Scale, ref(27), ref(27), 0.f, 0.f)
+        draw()
+        op(Rc.Restore)
+        end()
+        end()
+        end()
+    }
+
     fun container(
         kind: Int,
         horizontal: Int = 2,
@@ -215,13 +293,13 @@ internal class Creator {
         op(Rc.Background, 0, 0, 0, 0, channel(16), channel(8), channel(0), channel(24), 0)
     }
 
-    fun click(description: Int, actions: Creator.() -> Unit) {
+    fun click(description: Int, enabled: Boolean = true, actions: Creator.() -> Unit) {
         op(Rc.Semantics, description)
         byte(0)
         word(0)
         word(0)
         byte(2)
-        byte(1)
+        byte(if (enabled) 1 else 0)
         byte(1)
         op(Rc.Click)
         actions()

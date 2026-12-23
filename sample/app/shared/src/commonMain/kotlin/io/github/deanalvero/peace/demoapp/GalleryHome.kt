@@ -47,7 +47,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun GalleryHome(gallery: GalleryModel, pick: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val wide = maxWidth >= 1000.dp
+        val wide = maxWidth >= 820.dp
         Column(
             Modifier.widthIn(max = if (wide) 1080.dp else 560.dp).fillMaxWidth()
                 .verticalScroll(rememberScrollState()).padding(if (wide) 36.dp else 16.dp),
@@ -67,15 +67,11 @@ internal fun GalleryHome(gallery: GalleryModel, pick: () -> Unit) {
                     Icon(Icons.Filled.Code, contentDescription = "View Peace on GitHub")
                 }
             }
-            if (wide) {
+            for (sections in GallerySection.entries.chunked(if (wide) 2 else 1)) {
                 Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    for (section in GallerySection.entries) {
+                    for (section in sections) {
                         SectionCard(section, wide, gallery::browse, Modifier.weight(1f).fillMaxHeight())
                     }
-                }
-            } else {
-                for (section in GallerySection.entries) {
-                    SectionCard(section, wide, gallery::browse, Modifier.fillMaxWidth())
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -101,6 +97,7 @@ private fun SectionCard(
     modifier: Modifier = Modifier
 ) {
     val tint = when (section) {
+        GallerySection.Remote -> Color(0xffdcd8f9)
         GallerySection.Peace -> Color(mint)
         GallerySection.Components -> Color(0xfff8d7a3)
         GallerySection.Apps -> Color(0xffc1d7fc)
@@ -111,14 +108,12 @@ private fun SectionCard(
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = tint, contentColor = pine)
     ) {
-        if (wide) {
-            SectionArt(section, Modifier.fillMaxWidth().height(176.dp).padding(top = 20.dp))
-            SectionText(section, wide, Modifier.padding(22.dp))
-        } else {
-            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                SectionArt(section, Modifier.size(62.dp))
-                SectionText(section, wide, Modifier.weight(1f).padding(start = 12.dp))
-            }
+        Row(
+            Modifier.fillMaxSize().padding(if (wide) 22.dp else 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            SectionArt(section, Modifier.size(if (wide) 110.dp else 58.dp))
+            SectionText(section, wide, Modifier.weight(1f).padding(start = if (wide) 20.dp else 12.dp))
         }
     }
 }
@@ -152,6 +147,18 @@ private fun SectionArt(section: GallerySection, modifier: Modifier = Modifier) {
             scale(scale, scale, Offset.Zero)
         }) {
             when (section) {
+                GallerySection.Remote -> {
+                    block(10f, 14f, 108f, 100f, 18f, white)
+                    block(22f, 28f, 84f, 16f, 8f, Color(mint))
+                    block(22f, 28f, 52f, 16f, 8f, teal)
+                    drawCircle(pine, 12f, Offset(72f, 36f))
+                    block(22f, 59f, 28f, 28f, 8f, pine)
+                    drawLine(white, Offset(28f, 73f), Offset(34f, 79f), 4f)
+                    drawLine(white, Offset(32f, 79f), Offset(44f, 67f), 4f)
+                    block(60f, 59f, 46f, 28f, 14f, pine)
+                    drawCircle(Color(amber), 10f, Offset(92f, 73f))
+                    block(22f, 97f, 84f, 5f, 2.5f, teal)
+                }
                 GallerySection.Peace -> {
                     drawCircle(Color(amber), 22f, Offset(87f, 38f))
                     drawCircle(white, 10f, Offset(28f, 38f))

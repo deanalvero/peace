@@ -21,6 +21,12 @@ import kotlin.test.assertTrue
 class GalleryScreenTest {
     @Test
     fun sectionsSeparateBasePlaybackFromComponentsAndApps() = runBlocking {
+        assertEquals(
+            listOf("Remote Compose components", "Custom components", "Peace examples", "Full-screen apps"),
+            GallerySection.entries.map { it.title }
+        )
+        assertEquals("Explore navigation and adaptive layouts with these app examples", GallerySection.Apps.description)
+        assertEquals(29, GallerySection.Remote.samples.size)
         val samples = GallerySection.entries.flatMap { it.samples }
         assertEquals(Sample.entries.size, samples.size)
         assertEquals(Sample.entries.toSet(), samples.toSet())
@@ -29,12 +35,13 @@ class GalleryScreenTest {
             GallerySection.Components.samples.toSet()
         )
         assertEquals(
-            setOf(Sample.Timetable, Sample.IslandGuide, Sample.TicketOffice),
+            setOf(Sample.Timetable, Sample.IslandGuide, Sample.TicketOffice, Sample.PackingAssistant),
             GallerySection.Apps.samples.toSet()
         )
         for (sample in samples) {
             val playback = GalleryPlayback(sample, RemotePlayerState(sample.decode())) {}
-            assertEquals(sample.section == GallerySection.Peace, playback.customSupport == null, sample.name)
+            val requiresPlugin = sample.section == GallerySection.Components || sample.integration == Integration.Navigation
+            assertEquals(requiresPlugin, playback.customSupport != null, sample.name)
         }
     }
 
@@ -114,6 +121,19 @@ class GalleryScreenTest {
             screen.render()
             screen.tap("Import .rc")
             assertTrue(screen.picked)
+            screen.tap("Remote Compose components")
+            assertTrue("List item" in screen.nodes())
+            assertFalse("Rail pass" in screen.nodes())
+            screen.tap("Switch")
+            screen.tap("Quiet mode")
+            assertTrue("On" in screen.nodes())
+            screen.tap("Export .rc")
+            assertEquals(Sample.Switch, screen.exported?.sample)
+            screen.tap("Creator")
+            screen.tap("Controls")
+            assertTrue("RemoteControls.kt" in screen.nodes())
+            screen.tap("‹   Examples")
+            screen.tap("Back to gallery")
             screen.tap("Peace examples")
             assertTrue("Rail pass" in screen.nodes())
             assertFalse("Lookout" in screen.nodes())
@@ -123,6 +143,22 @@ class GalleryScreenTest {
             assertFalse("Rail timetable" in screen.nodes())
             screen.tap("Navigation bar")
             assertTrue("Oslo" in screen.nodes())
+        }
+    }
+
+    @Test
+    fun packingProgressSurvivesTheFullScreenPreviewRoundTrip() {
+        Screen(390, 800).use { screen ->
+            screen.render()
+            screen.tap("Full-screen apps")
+            screen.tap("Packing assistant")
+            screen.tap("Passport")
+            assertTrue("1 of 10 packed" in screen.nodes())
+            screen.tap("Exit full screen")
+            assertTrue("1 of 10 packed" in screen.nodes())
+            screen.tap("Open full screen")
+            screen.tap("Reset list")
+            assertTrue("0 of 10 packed" in screen.nodes())
         }
     }
 

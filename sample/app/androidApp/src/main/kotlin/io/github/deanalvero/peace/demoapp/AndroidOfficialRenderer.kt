@@ -14,6 +14,7 @@ import androidx.compose.remote.core.operations.FloatExpression
 import androidx.compose.remote.core.operations.Theme
 import androidx.compose.remote.core.operations.layout.managers.RcDocLayout
 import androidx.compose.remote.player.compose.ExperimentalRemotePlayerApi
+import androidx.compose.remote.player.compose.RemoteComposePlayerFlags
 import androidx.compose.remote.player.compose.custom.ComposeCustomSupport
 import androidx.compose.remote.player.compose.impl.RemoteComposePlayer
 import androidx.compose.remote.player.core.RemoteDocument
@@ -28,8 +29,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 
+@OptIn(ExperimentalRemotePlayerApi::class)
 @SuppressLint("RestrictedApi")
 internal object AndroidOfficialRenderer : OfficialRenderer {
+    init {
+        RemoteComposePlayerFlags.isEmbeddedPlayerEnabled = true
+    }
+
     override fun open(
         bytes: ByteArray,
         client: ExampleClient,
@@ -41,8 +47,10 @@ internal object AndroidOfficialRenderer : OfficialRenderer {
         } catch (error: Exception) {
             throw IllegalArgumentException("AndroidX could not open this example. " + error.message.orEmpty(), error)
         }
-        if (client.integration.usesMaterialComponents) {
-            return { modifier, _ -> OfficialNavigation(document.document, modifier) }
+        if (client.usesEmbeddedPlayer) {
+            return { modifier, _ ->
+                OfficialEmbeddedPlayer(document.document, modifier, client.integration.usesMaterialComponents)
+            }
         }
         val host = OfficialHost(document, client, clock, RcResolver { resolve(it) })
         return { modifier, debug -> host.Render(modifier, debug) }

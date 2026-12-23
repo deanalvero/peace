@@ -31,8 +31,8 @@ private val officialPlugins = CustomPluginRegistry(
 )
 
 @Composable
-internal fun OfficialNavigation(document: CoreDocument, modifier: Modifier) {
-    RcPlayer(document = document, modifier = modifier, customPlugins = officialPlugins)
+internal fun OfficialEmbeddedPlayer(document: CoreDocument, modifier: Modifier, useMaterialPlugins: Boolean) {
+    RcPlayer(document = document, modifier = modifier, customPlugins = if (useMaterialPlugins) officialPlugins else null)
 }
 
 private class OfficialPlugin(private val plugin: MaterialPlugin) : CustomComposablePlugin<Unit> {

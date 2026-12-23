@@ -46,32 +46,10 @@ enum class Integration(val requirement: String, val official: String? = null) {
     val usesMaterialComponents: Boolean get() = this == MaterialBar || this == Navigation
 }
 
-internal val Sample.integration: Integration
-    get() = when (this) {
-        Sample.Pass -> Integration.Ticket
-        Sample.Light -> Integration.Divider
-        Sample.Fares -> Integration.Fare
-        Sample.Lookout -> Integration.Lookout
-        Sample.TopBar, Sample.BottomBar -> Integration.MaterialBar
-        Sample.Timetable, Sample.IslandGuide, Sample.TicketOffice -> Integration.Navigation
-        Sample.BarChart -> Integration.Week
-        Sample.LineChart -> Integration.Cursor
-        Sample.StationClock -> Integration.Clock
-        Sample.Postmark -> Integration.Seal
-        Sample.Wayfinding -> Integration.Theme
-        Sample.Semaphore -> Integration.Signal
-        Sample.Transit -> Integration.Transport
-        Sample.Packing -> Integration.Luggage
-        Sample.Beacon -> Integration.Sensor
-        Sample.Contours -> Integration.Map
-        Sample.Chime -> Integration.Sound
-        Sample.Crystal, Sample.Planet -> Integration.Geometry
-        Sample.Orbit, Sample.FareTable, Sample.LuggageTag, Sample.Tide, Sample.Snowfall,
-        Sample.Journey, Sample.Postcard, Sample.Charge, Sample.Signals, Sample.Sunset,
-        Sample.Board, Sample.Lettering, Sample.Peaks, Sample.Stamps, Sample.Tiles, Sample.Trail -> Integration.None
-    }
-
-class ExampleClient internal constructor(val integration: Integration) {
+class ExampleClient internal constructor(
+    val integration: Integration,
+    val usesEmbeddedPlayer: Boolean = integration.usesMaterialComponents
+) {
     var status by mutableStateOf<String?>(null)
         private set
 

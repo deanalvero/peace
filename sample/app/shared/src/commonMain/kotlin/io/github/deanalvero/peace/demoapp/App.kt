@@ -57,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -251,6 +252,56 @@ private fun Emblem(item: Sample) {
         fun line(x: Int, y: Int, endX: Int, endY: Int) =
             drawLine(pine, Offset(x * u, y * u), Offset(endX * u, endY * u), 2.3f * u, StrokeCap.Round)
         when (item) {
+            Sample.Switch, Sample.ToggleButton, Sample.FilterChip -> {
+                drawRoundRect(pine, Offset(8 * u, 13 * u), Size(26 * u, 16 * u), CornerRadius(8 * u))
+                drawCircle(item.accent, 5 * u, Offset(26 * u, 21 * u))
+            }
+            Sample.Checkbox, Sample.TriStateCheckbox, Sample.PackingAssistant -> {
+                drawRoundRect(pine, Offset(11 * u, 11 * u), Size(20 * u, 20 * u), CornerRadius(4 * u), style = Stroke(2 * u))
+                if (item == Sample.TriStateCheckbox) line(16, 21, 26, 21)
+                else {
+                    line(15, 21, 19, 25)
+                    line(19, 25, 27, 17)
+                }
+            }
+            Sample.CircularProgressIndicator, Sample.LoadingIndicator, Sample.RadioButton -> {
+                drawArc(pine, -90f, if (item == Sample.RadioButton) 360f else 265f, false,
+                    Offset(11 * u, 11 * u), Size(20 * u, 20 * u), style = Stroke(3 * u))
+                if (item != Sample.CircularProgressIndicator) dot(21, 21, 4)
+            }
+            Sample.LinearProgressIndicator, Sample.HorizontalDivider, Sample.VerticalDivider -> {
+                if (item == Sample.VerticalDivider) line(21, 10, 21, 32) else line(10, 21, 32, 21)
+                if (item == Sample.LinearProgressIndicator) dot(25, 21, 4)
+            }
+            Sample.TextField, Sample.Text, Sample.ListItem, Sample.Card -> {
+                line(11, 14, 31, 14)
+                line(11, 21, 26, 21)
+                line(11, 28, 20, 28)
+                if (item == Sample.TextField) line(31, 18, 31, 30)
+            }
+            Sample.Icon, Sample.IconButton, Sample.FloatingActionButton, Sample.Badge -> {
+                drawCircle(pine, 11 * u, Offset(21 * u, 21 * u), style = Stroke(2 * u))
+                if (item == Sample.Badge) dot(29, 13, 5)
+                else {
+                    line(16, 21, 26, 21)
+                    line(21, 16, 21, 26)
+                }
+            }
+            Sample.Button, Sample.SegmentedButton, Sample.InputChip, Sample.AssistChip,
+            Sample.SuggestionChip, Sample.SplitButtonLayout -> {
+                drawRoundRect(pine, Offset(8 * u, 14 * u), Size(26 * u, 14 * u), CornerRadius(6 * u), style = Stroke(2 * u))
+                if (item == Sample.SplitButtonLayout || item == Sample.SegmentedButton) line(23, 14, 23, 28)
+                else line(16, 21, 26, 21)
+            }
+            Sample.Tab, Sample.ScrollableTabRow, Sample.BottomAppBar, Sample.NavigationRail -> {
+                if (item == Sample.NavigationRail) {
+                    for (y in 12..30 step 9) dot(14, y, 3)
+                    line(22, 12, 31, 12)
+                } else {
+                    for (x in 12..30 step 9) dot(x, 18, 3)
+                    line(9, 26, if (item == Sample.BottomAppBar) 33 else 16, 26)
+                }
+            }
             Sample.Pass, Sample.Fares -> {
                 drawRect(pine, Offset(10 * u, 13 * u), Size(22 * u, 16 * u), style = Stroke(2 * u))
                 if (item == Sample.Pass) {

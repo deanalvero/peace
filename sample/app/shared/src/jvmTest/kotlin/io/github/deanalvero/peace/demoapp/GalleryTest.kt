@@ -19,6 +19,7 @@ class GalleryTest {
                 Sample.TopBar -> 344 to 64
                 Sample.BottomBar -> 344 to 80
                 Sample.Timetable, Sample.TicketOffice -> 344 to 496
+                Sample.PackingAssistant -> 344 to 640
                 Sample.IslandGuide -> 720 to 512
                 else -> 344 to 248
             }

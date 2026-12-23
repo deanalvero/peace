@@ -143,8 +143,8 @@ internal fun OfficialPanel(source: SampleFile, renderer: OfficialRenderer, fullS
     var debug by remember(source) { mutableStateOf(false) }
     var revision by remember(source) { mutableIntStateOf(0) }
     PlayerPanel(fullScreen) {
-        val material = source.sample.integration.usesMaterialComponents
-        val document = if (material) remember(source) { source.decode() } else null
+        val embedded = source.sample.integration.usesMaterialComponents || source.sample.usesRemoteControls
+        val document = if (embedded) remember(source) { source.decode() } else null
         Column(
             if (fullScreen) Modifier.fillMaxSize() else Modifier.widthIn(max = (document?.width ?: 344).dp).fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(18.dp)
@@ -153,7 +153,7 @@ internal fun OfficialPanel(source: SampleFile, renderer: OfficialRenderer, fullS
                 val size = if (document == null) Modifier.fitDocument(344, 248)
                 else Modifier.previewSize(document, source.sample)
                 val card = if (fullScreen) Modifier else size.clip(RoundedCornerShape(20.dp))
-                val client = remember { ExampleClient(source.sample.integration) }
+                val client = remember { ExampleClient(source.sample.integration, usesEmbeddedPlayer = embedded) }
                 Loaded(source, { renderer.open(source.bytes, client, ::resolveSampleDocument) }) { render ->
                     render(card.fillMaxSize(), debug)
                     client.status?.let { Text(it) }
@@ -162,7 +162,7 @@ internal fun OfficialPanel(source: SampleFile, renderer: OfficialRenderer, fullS
             if (!fullScreen) {
                 Text("AndroidX Remote Compose 1.0.0-alpha25", style = MaterialTheme.typography.titleSmall)
                 ClientRequirements(source.sample, official = true)
-                if (material) TextButton(onClick = { revision++ }) { Text("Reset") }
+                if (embedded) TextButton(onClick = { revision++ }) { Text("Reset") }
                 else PlayerControls(debug, { debug = it }, { revision++ })
             }
         }
@@ -208,7 +208,7 @@ private fun DocumentDetails(document: CoreDocument) {
 }
 
 private fun Modifier.previewSize(document: CoreDocument, item: GalleryItem): Modifier {
-    if (item is Sample && item.integration == Integration.Navigation) {
+    if (item is Sample && item.section == GallerySection.Apps) {
         return fillMaxWidth().height(document.height.dp)
     }
     return fitDocument(document.width.takeIf { it > 0 } ?: 344, document.height.takeIf { it > 0 } ?: 248)
@@ -287,13 +287,22 @@ private fun highlight(code: String) = buildAnnotatedString {
 
 @Composable
 internal fun CreatorPanel(sample: Sample) {
-    var helper by remember { mutableStateOf(false) }
-    val file = (if (helper) "Creator" else sample.name) + ".kt"
+    var source by remember(sample) { mutableStateOf(sample.name) }
+    val file = "$source.kt"
     Column(Modifier.fillMaxSize().padding(14.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(file, Modifier.weight(1f).padding(start = 8.dp), fontFamily = FontFamily.Monospace, fontSize = 14.sp)
-            TextButton(onClick = { helper = !helper }) { Text(if (helper) "Example code" else "Creator helpers") }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+            if (sample.usesRemoteControls) {
+                TextButton(onClick = { source = sample.name }, enabled = source != sample.name) { Text("Example") }
+                TextButton(onClick = { source = "RemoteControls" }, enabled = source != "RemoteControls") { Text("Controls") }
+                TextButton(onClick = { source = "Creator" }, enabled = source != "Creator") { Text("Creator helpers") }
+            } else {
+                val helper = source == "Creator"
+                TextButton(onClick = { source = if (helper) sample.name else "Creator" }) {
+                    Text(if (helper) "Example code" else "Creator helpers")
+                }
+            }
         }
+        Text(file, Modifier.padding(start = 8.dp, bottom = 8.dp), fontFamily = FontFamily.Monospace, fontSize = 14.sp)
         key(file) {
             Loaded(file, { highlight(Res.readBytes("files/creators/$file").decodeToString()) }) { code ->
                 Box(Modifier.fillMaxSize().background(Color(0xff122f32), RoundedCornerShape(16.dp)).padding(16.dp)) {

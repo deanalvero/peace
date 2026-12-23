@@ -32,8 +32,14 @@ internal class Creator {
     private var length = 0
     private var nextText = 4000
     private var nextNode = 1000
+    private var nextValue = 100
 
-    private fun nodeId(): Int {
+    fun valueId(): Int {
+        check(nextValue < 1000)
+        return nextValue++
+    }
+
+    fun nodeId(): Int {
         check(nextNode < 4000)
         return nextNode++
     }
@@ -293,14 +299,30 @@ internal class Creator {
         op(Rc.Background, 0, 0, 0, 0, channel(16), channel(8), channel(0), channel(24), 0)
     }
 
-    fun click(description: Int, enabled: Boolean = true, actions: Creator.() -> Unit) {
+    fun semantics(
+        description: Int,
+        role: Int,
+        state: Int = 0,
+        enabled: Boolean = true,
+        clickable: Boolean = false
+    ) {
         op(Rc.Semantics, description)
-        byte(0)
+        byte(role)
         word(0)
-        word(0)
+        word(state)
         byte(2)
         byte(if (enabled) 1 else 0)
-        byte(1)
+        byte(if (clickable) 1 else 0)
+    }
+
+    fun click(
+        description: Int,
+        enabled: Boolean = true,
+        role: Int = 0,
+        state: Int = 0,
+        actions: Creator.() -> Unit
+    ) {
+        semantics(description, role, state, enabled, clickable = true)
         op(Rc.Click)
         actions()
         end()

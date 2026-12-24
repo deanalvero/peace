@@ -6,7 +6,7 @@ import io.github.deanalvero.peace.internal.Scene
 
 public class CoreDocument private constructor(
     internal val scene: Scene,
-    private val source: ByteArray,
+    internal val source: ByteArray,
     internal val allowTextOnCircle: Boolean
 ) {
     public fun toByteArray(): ByteArray = source.copyOf()

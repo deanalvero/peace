@@ -64,6 +64,7 @@ kotlin {
             api(project(":sample:core"))
             implementation(project(":peace"))
             implementation(project(":peace-custom-components"))
+            implementation(project(":peace-analytics"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)
             implementation(libs.compose.material3)

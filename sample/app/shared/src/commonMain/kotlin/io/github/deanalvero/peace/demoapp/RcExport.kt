@@ -8,9 +8,7 @@ fun interface OfficialRenderer {
     fun open(bytes: ByteArray, client: ExampleClient, resolve: (String) -> ByteArray?): @Composable (Modifier, Boolean) -> Unit
 }
 
-internal class SampleFile(val sample: Sample, val bytes: ByteArray) {
-    val name = "${sample.name}.rc"
-
+internal class SampleFile(val sample: Sample, val bytes: ByteArray, val name: String = "${sample.name}.rc") {
     fun decode(): CoreDocument = CoreDocument.decode(bytes, allowTextOnCircle = sample == Sample.Postmark)
 }
 

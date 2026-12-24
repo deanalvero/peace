@@ -31,6 +31,7 @@ plugins {
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
 }
 
+include(":peace-analytics")
 include(":sample:app:androidApp")
 include(":sample:app:desktopApp")
 include(":sample:app:shared")

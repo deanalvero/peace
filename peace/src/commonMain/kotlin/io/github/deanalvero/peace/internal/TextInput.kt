@@ -39,6 +39,7 @@ internal data class InputOptions(
     val contentType: Int
 ) {
     val secure get() = keyboard == 7 || keyboard == 8
+    val sensitive get() = secure || contentType in 7..9 || contentType in 12..14
     val singleLine get() = secure || flags and 1 != 0
     val commitOnDone get() = flags and 2 != 0
 

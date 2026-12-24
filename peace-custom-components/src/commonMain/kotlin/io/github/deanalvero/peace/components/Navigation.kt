@@ -16,16 +16,22 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import io.github.deanalvero.peace.session.NavigationStateKey
 
 @Stable
 public class PeaceNavController internal constructor(
     private val routes: Set<String>,
     public val startDestination: String
 ) {
-    private var stack by mutableStateOf(listOf(startDestination))
+    internal var stack by mutableStateOf(listOf(startDestination))
+        private set
 
     public val currentRoute: String get() = stack.last()
     public val canPop: Boolean get() = stack.size > 1
+
+    internal fun restore(saved: List<String>) {
+        if (saved.firstOrNull() == startDestination && saved.all { it in routes }) stack = saved
+    }
 
     public fun hasRoute(route: String): Boolean = route in routes
 
@@ -51,11 +57,7 @@ public class PeaceNavController internal constructor(
     internal companion object {
         fun saver(routes: Set<String>, start: String) = listSaver<PeaceNavController, String>(
             save = { it.stack },
-            restore = { saved ->
-                PeaceNavController(routes, start).apply {
-                    if (saved.firstOrNull() == start && saved.all { it in routes }) stack = saved
-                }
-            }
+            restore = { saved -> PeaceNavController(routes, start).apply { restore(saved) } }
         )
     }
 }
@@ -90,6 +92,7 @@ internal fun MaterialNode.RemoteNavController(
     val controller = rememberSaveable(
         componentId, routes, start, saver = PeaceNavController.saver(routes, start)
     ) { PeaceNavController(routes, start) }
+    RecordedState(NavigationStateKey, { controller.stack }, controller::restore)
     val route = controller.currentRoute
     val destination = destinations.getValue(route)
     if (enabled) {
@@ -144,7 +147,7 @@ internal fun MaterialNode.RouteButton(modifier: Modifier, back: Boolean) {
                 click()
             }
         },
-        modifier = modifier,
+        modifier = modifier.then(tracked(enabled = available)),
         enabled = available
     ) {
         if (childCount == 0) Text(label) else Children()

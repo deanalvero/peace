@@ -18,11 +18,13 @@ import platform.UniformTypeIdentifiers.UTTypeData
 import platform.darwin.NSObject
 
 @OptIn(ExperimentalForeignApi::class)
-private fun NSURL.readDocument(): ByteArray {
+internal fun NSURL.readDocument(
+    collect: (read: (ByteArray, Int, Int) -> Int) -> ByteArray = ::readRcBytes
+): ByteArray {
     val stream = NSInputStream.inputStreamWithURL(this) ?: throw ImportFailure(ReadError)
     stream.open()
     try {
-        return readRcBytes { buffer, offset, length ->
+        return collect { buffer, offset, length ->
             val count = buffer.usePinned {
                 stream.read(it.addressOf(offset).reinterpret(), length.convert()).toInt()
             }

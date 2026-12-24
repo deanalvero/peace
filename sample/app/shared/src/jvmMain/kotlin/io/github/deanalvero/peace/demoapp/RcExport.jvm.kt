@@ -14,21 +14,22 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
-internal fun File.withRcExtension(): File =
-    if (name.endsWith(".rc", ignoreCase = true)) this else File(parentFile, "$name.rc")
+internal fun File.withExtension(extension: String): File =
+    if (name.endsWith(".$extension", ignoreCase = true)) this else File(parentFile, "$name.$extension")
 
 private fun destination(name: String): File? {
+    val extension = name.substringAfterLast('.')
     val chooser = JFileChooser().apply {
-        dialogTitle = "Export Remote Compose document"
-        fileFilter = FileNameExtensionFilter("Remote Compose (*.rc)", "rc")
+        dialogTitle = "Save $name"
+        fileFilter = FileNameExtensionFilter("*.$extension", extension)
         isAcceptAllFileFilterUsed = false
         selectedFile = File(name)
     }
     if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return null
-    val file = chooser.selectedFile.withRcExtension()
+    val file = chooser.selectedFile.withExtension(extension)
     if (file.exists()) {
         val answer = JOptionPane.showConfirmDialog(
-            null, "Replace ${file.name}?", "Export .rc", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE
+            null, "Replace ${file.name}?", "Save $name", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE
         )
         if (answer != JOptionPane.YES_OPTION) return null
     }

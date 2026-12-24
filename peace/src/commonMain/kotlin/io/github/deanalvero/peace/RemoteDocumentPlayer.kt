@@ -13,7 +13,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import io.github.deanalvero.peace.internal.Callbacks
 import io.github.deanalvero.peace.internal.DocumentPool
+import io.github.deanalvero.peace.internal.Recording
 import io.github.deanalvero.peace.internal.Renderer
+import io.github.deanalvero.peace.session.LocalSessionRecorder
+import io.github.deanalvero.peace.session.LocalSessionScreen
 
 @Composable
 public fun RemoteDocumentPlayer(
@@ -164,16 +167,27 @@ private fun Player(
         update(controller)
     }
 
+    val replay = playback.replay
+    val recorder = LocalSessionRecorder.current.takeIf { replay == null }
+    val screen = LocalSessionScreen.current
+    val recording = remember(playback, recorder, screen) { recorder?.let { Recording(it, playback, screen) } }
+    DisposableEffect(recording) {
+        recording?.start()
+        onDispose { recording?.stop() }
+    }
+
     val density = LocalDensity.current
     val dark = darkTheme
     val host = LocalRemotePlayerHost.current
     val pool = remember(playback, rcResolver) { DocumentPool(rcResolver, state.document.allowTextOnCircle) }
     val renderer = remember(
-        playback, density, dark, debugMode, bitmapLoader, typefaceResolver, customSupport, pool, host, features
+        playback, density, dark, debugMode, bitmapLoader, typefaceResolver, customSupport, pool, host, features,
+        recording
     ) {
         Renderer(
             playback, density, dark, debugMode != 0, callbacks,
-            bitmapLoader, typefaceResolver, customSupport, pool, host, featureOverride = features
+            bitmapLoader, typefaceResolver, customSupport, pool, host, featureOverride = features,
+            session = recording?.root ?: replay?.let { playback.session }
         )
     }
     key(playback) {

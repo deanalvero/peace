@@ -61,7 +61,11 @@ internal fun MaterialNode.RemoteTopAppBar(modifier: Modifier) {
         navigationIcon = {
             if (icon != null) icon.Children()
             else if (controller?.canPop == true) {
-                TextButton(onClick = { controller.popBackStack() }, enabled = enabled) {
+                TextButton(
+                    onClick = { controller.popBackStack() },
+                    modifier = tracked("back", enabled),
+                    enabled = enabled
+                ) {
                     Text(text(PeaceComponents.BackLabel) ?: "Back")
                 }
             }

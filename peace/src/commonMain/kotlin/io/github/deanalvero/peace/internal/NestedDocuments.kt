@@ -193,8 +193,9 @@ internal fun Renderer.Nested(node: Node, modifier: Modifier) {
                     host.report(DiagnosticKind.Resource, "Nested document unavailable", node.id)
                     return@produceState
                 }
-                val child = Playback(document, clock = player.clock, offset = player.offset)
+                val child = Playback(document, clock = player.clock, offset = player.offset, replay = player.replay)
                 child.setTime(player.manualTime)
+                child.session = session?.nested(node, document.scene)
                 val bindings = ChildBindings(player, child, player.scene.mappings[node.id].orEmpty())
                 bindings.initialize()
                 value = Child(child, bindings)
@@ -224,7 +225,8 @@ internal fun Renderer.Nested(node: Node, modifier: Modifier) {
                 ancestors = ancestors + source,
                 input = null,
                 transition = null,
-                inheritedAnimation = null
+                inheritedAnimation = null,
+                session = mounted.state.session
             )
             child.Document(modifier.childSize(mounted.state.scene.header, density.density))
         }

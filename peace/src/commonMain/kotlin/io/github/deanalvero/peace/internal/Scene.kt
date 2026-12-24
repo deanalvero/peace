@@ -48,6 +48,8 @@ internal data class Scene(
     val definitions: Map<Int, Any> = defaults,
     val functions: Map<Int, FunctionBody> = emptyMap()
 ) {
+    val components: ComponentIndex by lazy { ComponentIndex(this) }
+
     val scrollVariables: Set<Int> by lazy {
         buildSet {
             fun collect(group: Group) {

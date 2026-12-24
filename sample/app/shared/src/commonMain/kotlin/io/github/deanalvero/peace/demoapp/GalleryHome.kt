@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.semantics.heading
@@ -74,6 +75,10 @@ internal fun GalleryHome(gallery: GalleryModel, pick: () -> Unit) {
                     }
                 }
             }
+            HomeCard(
+                "Peace analytics", "Replay sessions from the full-screen apps and see where people tap.",
+                Color(0xffffd3c2), wide, gallery::analyse
+            ) { AnalyticsArt(it) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Button(onClick = pick, enabled = !gallery.importing, shape = RoundedCornerShape(12.dp)) {
                     Icon(Icons.Filled.FileOpen, contentDescription = null, Modifier.size(18.dp))
@@ -102,8 +107,21 @@ private fun SectionCard(
         GallerySection.Components -> Color(0xfff8d7a3)
         GallerySection.Apps -> Color(0xffc1d7fc)
     }
+    HomeCard(section.title, section.description, tint, wide, { browse(section) }, modifier) { SectionArt(section, it) }
+}
+
+@Composable
+private fun HomeCard(
+    title: String,
+    description: String,
+    tint: Color,
+    wide: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    art: @Composable (Modifier) -> Unit
+) {
     Card(
-        onClick = { browse(section) },
+        onClick = onClick,
         modifier = modifier,
         shape = RoundedCornerShape(22.dp),
         colors = CardDefaults.cardColors(containerColor = tint, contentColor = pine)
@@ -112,24 +130,52 @@ private fun SectionCard(
             Modifier.fillMaxSize().padding(if (wide) 22.dp else 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            SectionArt(section, Modifier.size(if (wide) 110.dp else 58.dp))
-            SectionText(section, wide, Modifier.weight(1f).padding(start = if (wide) 20.dp else 12.dp))
+            art(Modifier.size(if (wide) 110.dp else 58.dp))
+            SectionText(title, description, wide, Modifier.weight(1f).padding(start = if (wide) 20.dp else 12.dp))
         }
     }
 }
 
 @Composable
-private fun SectionText(section: GallerySection, wide: Boolean, modifier: Modifier = Modifier) {
+private fun SectionText(title: String, description: String, wide: Boolean, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                section.title, Modifier.weight(1f),
+                title, Modifier.weight(1f),
                 style = if (wide) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
             Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, Modifier.size(20.dp))
         }
-        Text(section.description, style = MaterialTheme.typography.bodyMedium)
+        Text(description, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun AnalyticsArt(modifier: Modifier = Modifier) {
+    Canvas(modifier) {
+        val unit = size.minDimension / 128f
+        val origin = Offset((size.width - size.minDimension) / 2f, (size.height - size.minDimension) / 2f)
+        fun point(x: Float, y: Float) = origin + Offset(x, y) * unit
+        fun block(x: Float, y: Float, w: Float, h: Float, radius: Float, color: Color) {
+            drawRoundRect(color, point(x, y), Size(w, h) * unit, CornerRadius(radius * unit))
+        }
+        block(10f, 12f, 108f, 82f, 14f, pine)
+        for ((radius, alpha) in listOf(30f to 0.35f, 20f to 0.6f, 10f to 1f)) {
+            drawCircle(Color(0xfff47230), radius * unit, point(82f, 50f), alpha)
+        }
+        drawPath(
+            Path().apply {
+                moveTo(point(28f, 34f).x, point(28f, 34f).y)
+                lineTo(point(56f, 53f).x, point(56f, 53f).y)
+                lineTo(point(28f, 72f).x, point(28f, 72f).y)
+                close()
+            },
+            Color(0xfffffbec)
+        )
+        block(10f, 106f, 108f, 6f, 3f, Color(0xfffffbec))
+        block(10f, 106f, 52f, 6f, 3f, Color(0xfff47230))
+        drawCircle(Color(0xfff47230), 8f * unit, point(62f, 109f))
     }
 }
 

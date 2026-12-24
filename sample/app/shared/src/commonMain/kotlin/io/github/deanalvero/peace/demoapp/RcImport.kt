@@ -10,6 +10,8 @@ import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.DocumentException
 import io.github.deanalvero.peace.MaxDocumentBytes
 import io.github.deanalvero.peace.readDocumentBytes
+import io.github.deanalvero.peace.session.MemoryLogger
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -60,9 +62,10 @@ internal sealed interface GalleryScreen {
     data class Catalogue(val sample: Sample) : GalleryScreen
     data class Detail(val item: GalleryItem) : GalleryScreen
     data class FullScreen(val sample: Sample) : GalleryScreen
+    data object Analytics : GalleryScreen
 }
 
-internal class GalleryModel : ViewModel() {
+internal class GalleryModel(scope: CoroutineScope? = null) : ViewModel() {
     var screen by mutableStateOf<GalleryScreen>(GalleryScreen.Home)
         private set
     var imported by mutableStateOf<ImportedDocument?>(null)
@@ -71,6 +74,8 @@ internal class GalleryModel : ViewModel() {
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    val recordings = MemoryLogger()
+    val analytics = AnalyticsModel(recordings, scope ?: viewModelScope)
 
     fun browse(section: GallerySection) {
         screen = GalleryScreen.Catalogue(section.samples.first())
@@ -84,6 +89,10 @@ internal class GalleryModel : ViewModel() {
         }
     }
 
+    fun analyse() {
+        screen = GalleryScreen.Analytics
+    }
+
     fun home() {
         screen = GalleryScreen.Home
     }
@@ -95,6 +104,7 @@ internal class GalleryModel : ViewModel() {
                 val sample = current.item as? Sample
                 if (!dual && sample != null) GalleryScreen.Catalogue(sample) else GalleryScreen.Home
             }
+            GalleryScreen.Analytics -> if (analytics.back()) current else GalleryScreen.Home
             is GalleryScreen.Catalogue, GalleryScreen.Home -> GalleryScreen.Home
         }
     }

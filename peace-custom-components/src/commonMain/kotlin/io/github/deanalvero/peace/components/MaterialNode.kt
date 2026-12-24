@@ -1,6 +1,7 @@
 package io.github.deanalvero.peace.components
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import io.github.deanalvero.peace.CustomComponentScope
 
 public interface MaterialNode {
@@ -14,6 +15,8 @@ public interface MaterialNode {
     @Composable public fun text(key: Int): String?
     public fun returnText(key: Int, value: String)
     public fun click()
+    public fun tracked(part: String = "", enabled: Boolean = true): Modifier = Modifier
+    @Composable public fun RecordedState(key: String, read: () -> List<String>, restore: (List<String>) -> Unit) {}
 }
 
 internal fun MaterialNode.slot(config: String): MaterialNode? {
@@ -29,6 +32,12 @@ internal class PeaceNode(private val scope: CustomComponentScope) : MaterialNode
     override val componentId get() = scope.componentId
     override val enabled get() = scope.enabled
     override val childCount get() = scope.childCount
+    override fun tracked(part: String, enabled: Boolean) = scope.tracked(part, enabled)
+
+    @Composable
+    override fun RecordedState(key: String, read: () -> List<String>, restore: (List<String>) -> Unit) =
+        scope.RecordedState(key, read, restore)
+
     override fun customChild(index: Int) = scope.customChild(index)?.let(::PeaceNode)
     @Composable override fun Child(index: Int) = scope.Child(index)
     @Composable override fun Children() = scope.Children()

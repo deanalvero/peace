@@ -6,7 +6,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.structuralEqualityPolicy
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -18,6 +20,8 @@ import io.github.deanalvero.peace.internal.Layout
 import io.github.deanalvero.peace.internal.Node
 import io.github.deanalvero.peace.internal.Playback
 import io.github.deanalvero.peace.internal.Scalar
+import io.github.deanalvero.peace.internal.SessionScope
+import io.github.deanalvero.peace.session.StateKind
 
 public class CustomComponentScope internal constructor(
     private val player: Playback,
@@ -26,10 +30,26 @@ public class CustomComponentScope internal constructor(
     public val isMeasureProbe: Boolean = false,
     private val visible: Boolean = true,
     private val handlesClick: Boolean = false,
+    private val session: SessionScope? = null,
     private val childContent: @Composable (Node, Modifier) -> Unit = { _, _ -> }
 ) : CustomPropertyReader {
     public val componentId: Int get() = node.id
     public val childCount: Int get() = node.content.children.size
+
+    public fun tracked(part: String = "", enabled: Boolean = true): Modifier =
+        if (isMeasureProbe) Modifier else session?.track(node, part, enabled) ?: Modifier
+
+    @Composable
+    public fun RecordedState(key: String, read: () -> List<String>, restore: (List<String>) -> Unit) {
+        val scope = session?.takeIf { !isMeasureProbe } ?: return
+        val currentRead by rememberUpdatedState(read)
+        val currentRestore by rememberUpdatedState(restore)
+        LaunchedEffect(scope, key) {
+            scope.sync(StateKind.Plugin, node.id, key, read = { currentRead() }) { saved ->
+                currentRestore((saved as List<*>).filterIsInstance<String>())
+            }
+        }
+    }
 
     @Composable
     public fun Child(index: Int, modifier: Modifier = Modifier) {
@@ -43,7 +63,7 @@ public class CustomComponentScope internal constructor(
     }
 
     internal val clickOwner: CustomComponentScope by lazy {
-        CustomComponentScope(player, node, callbacks, isMeasureProbe, visible, handlesClick = true, childContent)
+        CustomComponentScope(player, node, callbacks, isMeasureProbe, visible, handlesClick = true, session, childContent)
     }
 
     private val inspectedChildren = mutableMapOf<Int, CustomComponentScope>()
@@ -52,7 +72,9 @@ public class CustomComponentScope internal constructor(
         val child = node.content.children.getOrNull(index) ?: return null
         if (child.layout != Layout.Custom) return null
         return inspectedChildren.getOrPut(index) {
-            CustomComponentScope(player, child, callbacks, isMeasureProbe, visible, childContent = childContent)
+            CustomComponentScope(
+                player, child, callbacks, isMeasureProbe, visible, session = session, childContent = childContent
+            )
         }
     }
 

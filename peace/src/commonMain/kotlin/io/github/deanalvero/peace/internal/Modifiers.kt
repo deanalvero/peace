@@ -186,7 +186,7 @@ internal fun Renderer.attributes(
     return if (enabled) result.then(gestures(group, ripple.takeIf { clicks.isEmpty() })) else result
 }
 
-private fun roleOf(value: Int?): Role? = when (value) {
+internal fun roleOf(value: Int?): Role? = when (value) {
     0 -> Role.Button
     1 -> Role.Checkbox
     2 -> Role.Switch

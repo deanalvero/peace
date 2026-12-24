@@ -63,6 +63,7 @@ internal fun MaterialNode.RemoteNavigationBar(modifier: Modifier) {
             NavigationBarItem(
                 selected = item.selected,
                 onClick = item.onClick,
+                modifier = item.scope.tracked(enabled = item.enabled),
                 enabled = item.enabled,
                 icon = { item.Icon() },
                 label = { item.Label() }
@@ -89,6 +90,7 @@ internal fun MaterialNode.RemoteNavigationSuite(modifier: Modifier) {
                         navigationSuiteType = type,
                         selected = item.selected,
                         onClick = item.onClick,
+                        modifier = item.scope.tracked(enabled = item.enabled),
                         enabled = item.enabled,
                         icon = { item.Icon() },
                         label = { item.Label() }

@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -54,12 +56,16 @@ import io.github.deanalvero.peace.LocalRemotePlayerHost
 import io.github.deanalvero.peace.RemoteDocumentPlayer
 import io.github.deanalvero.peace.inspect
 import io.github.deanalvero.peace.rememberRemotePlayerState
+import io.github.deanalvero.peace.session.LocalSessionRecorder
+import io.github.deanalvero.peace.session.LocalSessionScreen
+import io.github.deanalvero.peace.session.SessionLogger
+import io.github.deanalvero.peace.session.SessionRecorder
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import peace.sample.app.shared.generated.resources.Res
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
 
-private object SampleImages : BitmapLoader {
+internal object SampleImages : BitmapLoader {
     override suspend fun loadBitmap(url: String): ImageBitmap? = null
     override suspend fun decodeBitmap(bytes: ByteArray): ImageBitmap = bytes.decodeToImageBitmap()
 }
@@ -102,7 +108,12 @@ private fun PlayerPanel(fullScreen: Boolean, content: @Composable () -> Unit) {
 }
 
 @Composable
-internal fun PreviewPanel(item: GalleryItem, source: SampleFile? = null, fullScreen: Boolean = false) {
+internal fun PreviewPanel(
+    item: GalleryItem,
+    source: SampleFile? = null,
+    fullScreen: Boolean = false,
+    logger: SessionLogger? = null
+) {
     var debug by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     PlayerPanel(fullScreen) {
@@ -117,7 +128,7 @@ internal fun PreviewPanel(item: GalleryItem, source: SampleFile? = null, fullScr
                 if (fullScreen) Modifier.fillMaxSize() else Modifier.widthIn(max = panelWidth.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                key(revision) { PreviewCard(document, item, debug, fullScreen) }
+                key(revision) { PreviewCard(document, item, debug, fullScreen, logger) }
                 if (!fullScreen) {
                     PlayerControls(debug, { debug = it }, { revision++ })
                     if (item is Sample) ClientRequirements(item)
@@ -229,8 +240,15 @@ private fun Modifier.fitDocument(width: Int, height: Int): Modifier = layout { m
 }
 
 @Composable
-private fun PreviewCard(document: CoreDocument, item: GalleryItem, debug: Boolean, fullScreen: Boolean) {
+private fun PreviewCard(
+    document: CoreDocument,
+    item: GalleryItem,
+    debug: Boolean,
+    fullScreen: Boolean,
+    logger: SessionLogger?
+) {
     val player = rememberRemotePlayerState(document)
+    val recorder = remember(player, logger) { logger?.let { SessionRecorder(it) } }
     val haptics = LocalHapticFeedback.current
     val playback = remember(item, player, haptics) {
         GalleryPlayback(item, player) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
@@ -241,16 +259,39 @@ private fun PreviewCard(document: CoreDocument, item: GalleryItem, debug: Boolea
         else -> Modifier.previewSize(document, item).clip(RoundedCornerShape(20.dp))
     }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        GalleryPlayer(playback, card.fillMaxSize(), debug)
+        CompositionLocalProvider(
+            LocalSessionRecorder provides recorder,
+            LocalSessionScreen provides (item as? Sample)?.slug
+        ) {
+            GalleryPlayer(playback, card.fillMaxSize(), debug)
+        }
+        if (recorder != null && fullScreen) {
+            RecordingBadge(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 64.dp))
+        }
     }
     if (fullScreen) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val hint = if (item is Sample) item.hint else "Playing a local file. External resources are disabled."
         Text(playback.status ?: hint, style = MaterialTheme.typography.bodyLarge)
+        if (recorder != null) {
+            Text("This example records a log on this device. Reset starts a new session.", color = secondary)
+        }
         Text(
             "API " + document.apiLevel + "   /   " + document.width + " × " + document.height,
             color = secondary, fontFamily = FontFamily.Monospace, fontSize = 13.sp
         )
+    }
+}
+
+@Composable
+private fun RecordingBadge(modifier: Modifier = Modifier) {
+    Row(
+        modifier.background(MaterialTheme.colorScheme.surface, CircleShape).padding(12.dp, 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        Box(Modifier.size(8.dp).background(MaterialTheme.colorScheme.error, CircleShape))
+        Text("Recording", style = MaterialTheme.typography.labelMedium)
     }
 }
 

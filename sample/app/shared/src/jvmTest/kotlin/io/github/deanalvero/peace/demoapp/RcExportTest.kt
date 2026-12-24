@@ -44,9 +44,9 @@ class RcExportTest {
 
     @Test
     fun desktopAddsTheExtensionOnlyWhenNeeded() {
-        assertEquals(File("folder/test.rc"), File("folder/test").withRcExtension())
-        assertEquals(File("test.rc"), File("test.rc").withRcExtension())
-        assertEquals(File("test.RC"), File("test.RC").withRcExtension())
+        assertEquals(File("folder/test.rc"), File("folder/test").withExtension("rc"))
+        assertEquals(File("test.rc"), File("test.rc").withExtension("rc"))
+        assertEquals(File("test.RC"), File("test.RC").withExtension("rc"))
     }
 
     @Test

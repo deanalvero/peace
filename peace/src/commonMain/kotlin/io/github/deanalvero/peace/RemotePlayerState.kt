@@ -12,24 +12,36 @@ import androidx.compose.ui.graphics.ImageBitmap
 import io.github.deanalvero.peace.internal.FloatList
 import io.github.deanalvero.peace.internal.Playback
 import io.github.deanalvero.peace.internal.PlaybackTime
+import io.github.deanalvero.peace.internal.Replay
 import io.github.deanalvero.peace.internal.Scalar
+import io.github.deanalvero.peace.internal.SessionScope
 import kotlin.time.Clock
 import kotlin.time.Instant
 
 @Stable
-public class RemotePlayerState(
+public class RemotePlayerState internal constructor(
     public val document: CoreDocument,
     public val defaultPrefix: String?,
-    public val clock: Clock = Clock.System,
-    public val utcOffsetSeconds: (Instant) -> Int = { localOffsetSeconds(it.toEpochMilliseconds()) }
+    public val clock: Clock,
+    public val utcOffsetSeconds: (Instant) -> Int,
+    replay: Replay?
 ) {
+    public constructor(
+        document: CoreDocument,
+        defaultPrefix: String?,
+        clock: Clock = Clock.System,
+        utcOffsetSeconds: (Instant) -> Int = { localOffsetSeconds(it.toEpochMilliseconds()) }
+    ) : this(document, defaultPrefix, clock, utcOffsetSeconds, replay = null)
+
     public constructor(
         document: CoreDocument,
         clock: Clock = Clock.System,
         utcOffsetSeconds: (Instant) -> Int = { localOffsetSeconds(it.toEpochMilliseconds()) }
     ) : this(document, "USER", clock, utcOffsetSeconds)
 
-    internal val player = Playback(document, clock = clock, offset = utcOffsetSeconds)
+    internal val player = Playback(document, clock = clock, offset = utcOffsetSeconds, replay = replay).apply {
+        if (replay != null) session = SessionScope(replay, "", scene.components)
+    }
     public val startClockMillis: Long get() = player.startClockMillis
 
     public val updater: StateUpdater get() = player

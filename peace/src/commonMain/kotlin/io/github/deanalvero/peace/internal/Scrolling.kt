@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import io.github.deanalvero.peace.session.StateKind
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlin.coroutines.cancellation.CancellationException
@@ -127,6 +128,27 @@ private class ScrollBinding(private val player: Playback, private val item: Attr
 }
 
 @Composable
+internal fun Renderer.SyncScroll(state: ScrollState, id: (SessionScope) -> Int) {
+    val scope = session ?: return
+    LaunchedEffect(scope, state) {
+        scope.sync(StateKind.Scroll, id(scope), read = { state.value }) { position ->
+            snapshotFlow { state.maxValue }.collect { maximum ->
+                if (maximum != Int.MAX_VALUE) state.scrollTo(position as Int)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun Renderer.ReportOverflow(state: ScrollState, id: (SessionScope) -> Int) {
+    val scope = session?.takeIf { player.replay != null } ?: return
+    LaunchedEffect(scope, state) {
+        val target = id(scope)
+        snapshotFlow { state.maxValue }.collect { if (it != Int.MAX_VALUE) scope.overflowed(target, it) }
+    }
+}
+
+@Composable
 internal fun Renderer.scrolling(item: Attribute.Scroll): Modifier {
     val binding = remember(player, item, player.revision) { ScrollBinding(player, item) }
     val state = if (probe) {
@@ -135,6 +157,8 @@ internal fun Renderer.scrolling(item: Attribute.Scroll): Modifier {
         rememberSaveable(binding, saver = ScrollState.Saver) { ScrollState(binding.start) }
     }
     if (!probe) LaunchedEffect(binding, state) { binding.synchronize(state) }
+    if (!probe && item.position.variable == null) SyncScroll(state) { it.scrollId(item) }
+    if (!probe && !item.horizontal) ReportOverflow(state) { it.scrollId(item) }
 
     val count = remember(item) { item.notchCount() }
     val fling = if (count > 0 && !probe) {

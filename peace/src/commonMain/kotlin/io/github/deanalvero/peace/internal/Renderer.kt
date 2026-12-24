@@ -1,6 +1,7 @@
 package io.github.deanalvero.peace.internal
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -63,6 +64,8 @@ import io.github.deanalvero.peace.RcPlayerFeatureSet
 import io.github.deanalvero.peace.RemotePlayerHost
 import io.github.deanalvero.peace.TypefaceResolver
 
+private const val DocumentScrollId = -1
+
 private class MeasurementState {
     val previous = mutableMapOf<Int, Float>()
     var size: IntSize? = null
@@ -105,7 +108,8 @@ internal data class Renderer(
     val repeats: Int = 1,
     val transition: ElementTransition? = null,
     val inheritedAnimation: Attribute.Animation? = null,
-    val featureOverride: RcPlayerFeatureSet? = null
+    val featureOverride: RcPlayerFeatureSet? = null,
+    val session: SessionScope? = null
 ) {
     val features: RcPlayerFeatureSet get() = featureOverride ?: player.defaultFeatures
 
@@ -129,10 +133,11 @@ internal data class Renderer(
             modifier.semantics { contentDescription = description }
         } else modifier
         val bounds = if (debug) outer.border(1.dp, Color(0xAAEC407A)) else outer
-        Box(bounds.inspectRoot(player).then(clock).clipToBounds().onPlaced { placement.root = it }.onSizeChanged { player.updateSize(it.width, it.height) }) {
+        val observer = if (probe) Modifier else session?.observe(dark) ?: Modifier
+        Box(bounds.then(observer).inspectRoot(player).then(clock).clipToBounds().onPlaced { placement.root = it }.onSizeChanged { player.updateSize(it.width, it.height) }) {
             val viewport = when (scene.behavior?.scroll) {
-                1 -> Modifier.horizontalScroll(rememberScrollState())
-                2 -> Modifier.verticalScroll(rememberScrollState())
+                1 -> Modifier.horizontalScroll(rememberDocumentScroll(vertical = false))
+                2 -> Modifier.verticalScroll(rememberDocumentScroll(vertical = true))
                 else -> Modifier
             }
             val content = viewport.fillMaxSize().documentScale(scene)
@@ -141,6 +146,14 @@ internal data class Renderer(
                 Children(scene.root)
             }
         }
+    }
+
+    @Composable
+    private fun rememberDocumentScroll(vertical: Boolean): ScrollState {
+        val state = rememberScrollState()
+        SyncScroll(state) { DocumentScrollId }
+        if (vertical) ReportOverflow(state) { DocumentScrollId }
+        return state
     }
 
     @Composable
@@ -179,7 +192,9 @@ internal data class Renderer(
                     val child = remember(player, program, arguments) {
                         Playback(player.document, player, program.locals + arguments)
                     }
-                    copy(player = child, repeats = repeats * args.size).Children(group)
+                    val scope = remember(session, node, index) { session?.repeated(node, index) }
+                    SideEffect { child.session = scope }
+                    copy(player = child, repeats = repeats * args.size, session = scope).Children(group)
                 }
             }
             return
@@ -211,6 +226,7 @@ internal data class Renderer(
         val base = if (debug) start.border(1.dp, Color(0xAAEC407A)) else start
         val shared = if (probe) null else transition?.decoration(this, node)
         val decorated = base.inspectComponent(player, node).then(shared ?: Modifier).then(measurements(node))
+            .then(tracking(node, visible))
         if (node.layout == Layout.Custom && customSupport != null) {
             Custom(node, customSupport, decorated, visible)
             return
@@ -279,7 +295,7 @@ internal data class Renderer(
     private fun Custom(node: Node, support: ComposeCustomSupport, base: Modifier, visible: Boolean) {
         val config = player.text(node.dataId).orEmpty()
         val scope = remember(this, node, visible) {
-            CustomComponentScope(player, node, callbacks, probe, visible && interactive) { child, modifier ->
+            CustomComponentScope(player, node, callbacks, probe, visible && interactive, session = session) { child, modifier ->
                 Component(child, modifier)
             }
         }
@@ -318,13 +334,20 @@ internal data class Renderer(
     }
 
     @Composable
+    private fun tracking(node: Node, visible: Boolean): Modifier {
+        val scope = session?.takeIf { !probe && visible && interactive } ?: return Modifier
+        return remember(scope, node) { scope.track(node) }
+    }
+
+    @Composable
     private fun Area(area: ClickArea) {
         val (left, top, right, bottom) = area.bounds.map { dimension(it, inDp = false) }
         val label = player.text(area.description)
         val bounds = Modifier.absoluteOffset(left, top)
             .size((right - left).coerceAtLeast(0.dp), (bottom - top).coerceAtLeast(0.dp))
+        val tracked = remember(session, area) { session?.track(area) ?: Modifier }
         Spacer(
-            bounds.semantics { if (label != null) contentDescription = label }
+            bounds.then(tracked).semantics { if (label != null) contentDescription = label }
                 .clickable(role = Role.Button) {
                     callbacks.value.id(area.id, player.text(area.metadata))
                 }

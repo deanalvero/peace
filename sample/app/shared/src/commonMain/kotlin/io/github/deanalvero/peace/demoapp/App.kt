@@ -27,6 +27,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material3.AlertDialog
@@ -86,16 +87,17 @@ fun App(official: OfficialRenderer? = null) {
     MaterialTheme(colorScheme = lightColorScheme(primary = pine, onSurface = pine, surface = canvas)) {
         val gallery = viewModel { GalleryModel() }
         val pick = rememberRcPicker(gallery::open)
+        val pickLogs = rememberLogPicker(gallery.analytics::open)
         var exportFailed by remember { mutableStateOf(false) }
         val export = rememberRcExporter { exportFailed = true }
         Surface(Modifier.fillMaxSize()) {
-            GalleryContent(gallery, pick, export, official)
+            GalleryContent(gallery, pick, export, official, pickLogs)
         }
         if (exportFailed) {
             AlertDialog(
                 onDismissRequest = { exportFailed = false },
-                title = { Text("Couldn’t export document") },
-                text = { Text("The .rc file could not be saved. Try another location.") },
+                title = { Text("Couldn’t save file") },
+                text = { Text("The file could not be saved. Try another location.") },
                 confirmButton = { TextButton(onClick = { exportFailed = false }) { Text("Close") } }
             )
         }
@@ -116,8 +118,10 @@ internal fun GalleryContent(
     gallery: GalleryModel,
     pick: () -> Unit,
     export: (SampleFile) -> Unit,
-    official: OfficialRenderer?
+    official: OfficialRenderer?,
+    pickLogs: (multiple: Boolean) -> Unit = {}
 ) {
+    val logs = remember(gallery, export) { SampleLogs(gallery.recordings, export) }
     val screen = gallery.screen
     val fullScreen = screen is GalleryScreen.FullScreen
     val window = calculatePaneScaffoldDirective(currentWindowAdaptiveInfoV2())
@@ -134,6 +138,10 @@ internal fun GalleryContent(
     val sample = when (screen) {
         GalleryScreen.Home -> {
             Box(Modifier.safeContentPadding()) { GalleryHome(gallery, pick) }
+            return
+        }
+        GalleryScreen.Analytics -> {
+            Box(Modifier.safeContentPadding()) { AnalyticsScreen(gallery.analytics, pickLogs, back) }
             return
         }
         is GalleryScreen.Catalogue -> screen.sample
@@ -172,7 +180,7 @@ internal fun GalleryContent(
             AnimatedPane {
                 key(sample) {
                     Box(Modifier.fillMaxSize()) {
-                        Detail(sample, dual, back, export, official, fullScreen) { gallery.show(sample) }
+                        Detail(sample, dual, back, export, official, fullScreen, logs) { gallery.show(sample) }
                         if (fullScreen) ExitFullScreen(back, Modifier.align(Alignment.TopEnd))
                     }
                 }
@@ -508,6 +516,7 @@ internal fun Detail(
     export: (SampleFile) -> Unit,
     official: OfficialRenderer?,
     fullScreen: Boolean = false,
+    logs: SampleLogs? = null,
     launch: (() -> Unit)? = null
 ) {
     var selected by rememberSaveable { mutableStateOf(ExampleTab.Preview.name) }
@@ -531,6 +540,9 @@ internal fun Detail(
                             IconButton(onClick = launch) {
                                 Icon(Icons.Filled.Fullscreen, contentDescription = "Open full screen")
                             }
+                        }
+                        if (logs != null && item.isRecorded) {
+                            DownloadLogs(wide, enabled = tab != ExampleTab.Official) { logs.download(item) }
                         }
                         val ready = file?.getOrNull()
                         TextButton(enabled = ready != null, onClick = { ready?.let(export) }) { Text("Export .rc") }
@@ -559,8 +571,19 @@ internal fun Detail(
             item is Sample && tab == ExampleTab.Creator -> CreatorPanel(item)
             else -> Loaded(file) { source ->
                 if (tab == ExampleTab.Official && official != null) OfficialPanel(source, official, fullScreen)
-                else PreviewPanel(source.sample, source, fullScreen)
+                else PreviewPanel(source.sample, source, fullScreen, logs?.takeIf { source.sample.isRecorded }?.logger)
             }
+        }
+    }
+}
+
+@Composable
+private fun DownloadLogs(wide: Boolean, enabled: Boolean, download: () -> Unit) {
+    if (wide) {
+        TextButton(onClick = download, enabled = enabled) { Text("Download logs") }
+    } else {
+        IconButton(onClick = download, enabled = enabled) {
+            Icon(Icons.Filled.Download, contentDescription = "Download logs")
         }
     }
 }

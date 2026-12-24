@@ -79,8 +79,8 @@ internal class DragSession(private val player: Playback, drag: Attribute.Drag) {
         val next = bound(raw)
         if (elapsedMillis > 0) speed = (next - position) * 1000 / elapsedMillis
         position = next
-        player.publish(id, position)
-        spec.velocity.variable?.let { player.publish(it, speed) }
+        player.publishInput(id, position)
+        spec.velocity.variable?.let { player.publishInput(it, speed) }
     }
 
     private fun bound(value: Float): Float {
@@ -106,20 +106,21 @@ internal class DragSession(private val player: Playback, drag: Attribute.Drag) {
         val target = destination()
         if (target != position) {
             Animatable(position).animateTo(target, tween(millis, easing = LinearOutSlowInEasing)) {
-                player.publish(id, value)
-                spec.velocity.variable?.let { player.publish(it, velocity) }
+                player.publishInput(id, value)
+                spec.velocity.variable?.let { player.publishInput(it, velocity) }
             }
         }
-        spec.velocity.variable?.let { player.publish(it, 0f) }
+        spec.velocity.variable?.let { player.publishInput(it, 0f) }
     }
 }
 
 private fun Playback.pointer(position: Offset, velocity: Offset, time: Long) {
-    publish(13, position.x)
-    publish(14, position.y)
-    publish(15, velocity.x)
-    publish(16, velocity.y)
-    publish(29, time / 1000f)
+    fun pointerValue(id: Int, value: Float) = if (id in scene.systemIds) publishInput(id, value) else publish(id, value)
+    pointerValue(13, position.x)
+    pointerValue(14, position.y)
+    pointerValue(15, velocity.x)
+    pointerValue(16, velocity.y)
+    pointerValue(29, time / 1000f)
 }
 
 internal fun Renderer.gestures(group: Group, ripple: MutableInteractionSource?): Modifier {

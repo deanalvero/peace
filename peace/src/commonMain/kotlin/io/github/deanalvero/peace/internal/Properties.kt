@@ -1,5 +1,7 @@
 package io.github.deanalvero.peace.internal
 
+import io.github.deanalvero.peace.session.StateKind
+
 internal sealed interface PropertyOp : Attribute {
     class Bundle(val id: Int, val parent: Int, val entries: Map<Int, Int>) : PropertyOp
     class Lookup(val target: Int, val component: Int, val key: Int, val fallback: Int) : PropertyOp
@@ -75,16 +77,27 @@ internal class ComponentProperties(private val player: Playback) {
         refresh()
     }
 
+    fun forEach(action: (Int, Int, Int) -> Unit) {
+        overrides.forEach { (id, key), value -> action(id, key, value) }
+    }
+
     fun read(id: Int, key: Int): Int? {
         val pair = (owners[id] ?: id) to key
         return overrides[pair] ?: initial[pair]
     }
 
+    fun restore(id: Int, key: Int, value: Int?) {
+        val pair = id to key
+        overrides[pair] = value
+        for (lookup in lookups[pair].orEmpty()) player.publish(lookup.target, value ?: initial[pair] ?: lookup.fallback)
+    }
+
     fun update(id: Int, key: Int, value: Int) {
         val owner = owners[id] ?: id
-        if (depth >= 16 || read(owner, key) == value) return
+        if (player.replay != null || depth >= 16 || read(owner, key) == value) return
         val pair = owner to key
         overrides[pair] = value
+        player.session?.changed(StateKind.Property, owner, value, key.toString())
         for (lookup in lookups[pair].orEmpty()) player.publish(lookup.target, value)
         val sink = callbacks ?: return
         depth++

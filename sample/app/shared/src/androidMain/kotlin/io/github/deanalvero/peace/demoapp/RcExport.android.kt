@@ -16,6 +16,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.cancellation.CancellationException
 
+private fun sampleNamed(file: String): Sample? = Sample.entries.firstOrNull { "${it.name}.rc" == file }
+
 @Composable
 internal actual fun rememberRcExporter(onFailure: () -> Unit): (SampleFile) -> Unit {
     val resolver = LocalContext.current.applicationContext.contentResolver
@@ -34,7 +36,7 @@ internal actual fun rememberRcExporter(onFailure: () -> Unit): (SampleFile) -> U
             scope.launch {
                 try {
                     withContext(Dispatchers.IO) {
-                        val bytes = file?.bytes ?: Sample.valueOf(name).generate()
+                        val bytes = checkNotNull(file?.bytes ?: sampleNamed(name)?.generate())
                         val output = checkNotNull(resolver.openOutputStream(uri, "wt"))
                         output.use { it.write(bytes) }
                     }
@@ -48,7 +50,7 @@ internal actual fun rememberRcExporter(onFailure: () -> Unit): (SampleFile) -> U
     }
     return { file ->
         if (pending == null) {
-            pending = file.sample.name
+            pending = file.name
             source = file
             try {
                 launcher.launch(file.name)

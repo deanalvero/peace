@@ -20,6 +20,8 @@ import io.github.deanalvero.peace.RcPlayerFeatures
 import io.github.deanalvero.peace.RemotePlayerHost
 import io.github.deanalvero.peace.SoundFeature
 import io.github.deanalvero.peace.StateUpdater
+import io.github.deanalvero.peace.session.StateKind
+import io.github.deanalvero.peace.session.StateTarget
 import kotlin.time.Clock
 import kotlin.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,6 +63,10 @@ internal class StateSlots<K, V : Any> {
         slot(key).value = value
     }
 
+    fun forEach(action: (K, V) -> Unit) {
+        for ((key, slot) in entries) slot.value?.let { action(key, it) }
+    }
+
     fun clear(onRemove: ((K) -> Unit)? = null) {
         for ((key, slot) in entries) {
             if (onRemove != null && slot.value != null) onRemove(key)
@@ -76,7 +82,8 @@ internal class Playback(
     private val parent: Playback? = null,
     private val locals: Map<Int, Any> = emptyMap(),
     val clock: Clock = parent?.clock ?: Clock.System,
-    val offset: (Instant) -> Int = parent?.offset ?: { 0 }
+    val offset: (Instant) -> Int = parent?.offset ?: { 0 },
+    val replay: Replay? = parent?.replay
 ) : Variables(), StateUpdater {
     var manualTime by mutableStateOf<PlaybackTime?>(null)
         private set
@@ -146,6 +153,12 @@ internal class Playback(
     }
 
     private val overrides = StateSlots<Int, Any>()
+    var session: SessionScope? = null
+        set(value) {
+            if (field === value) return
+            field = value
+            value?.attach(this)
+        }
     var revision by mutableIntStateOf(0)
         private set
 
@@ -194,6 +207,20 @@ internal class Playback(
         system[id] = value
     }
 
+    fun publishInput(id: Int, value: Any?) {
+        if (replay != null) return
+        publish(id, value)
+        session?.changed(StateKind.Drag, id, value)
+    }
+
+    fun forEachState(action: (StateKind, Int, String?, Any) -> Unit) {
+        overrides.forEach { id, value -> action(StateKind.Variable, id, null, value) }
+        for ((id, default) in scene.defaults) {
+            if (default is TouchSpec) system.peek(id)?.let { action(StateKind.Drag, id, null, it) }
+        }
+        if (parent == null) properties.forEach { id, key, value -> action(StateKind.Property, id, key.toString(), value) }
+    }
+
     fun animate(id: Int, state: State<Float>?) {
         animated[id] = state
     }
@@ -227,6 +254,7 @@ internal class Playback(
         canvasData.clear { system[it] = null }
         properties.reset()
         for ((id, default) in scene.defaults) if (default is TouchSpec) publish(id, null)
+        session?.restarted()
     }
 
     fun put(name: String, type: Int, value: Any?) {
@@ -237,7 +265,9 @@ internal class Playback(
 
     fun write(id: Int, value: Any?) {
         if (parent != null && id !in locals) return parent.write(id, value)
+        if (replay != null) return
         overrides[id] = value
+        session?.changed(StateKind.Variable, id, value)
     }
 
     override fun setNamedLong(name: String, value: Long?) = put(name, 5, value)
@@ -279,7 +309,20 @@ internal class Playback(
 
     fun acceptsClick(trigger: Int): Boolean = trigger == 0 || scene.header.fields[26] != 1
 
+    fun restore(target: StateTarget, value: Any?) {
+        when (target.kind) {
+            StateKind.Variable -> overrides[target.id] = value
+            StateKind.Drag -> publish(target.id, value)
+            StateKind.Property -> {
+                val key = target.key?.toIntOrNull() ?: return
+                properties.restore(target.id, key, value as? Int)
+            }
+            StateKind.Scroll, StateKind.Plugin -> Unit
+        }
+    }
+
     fun dispatch(actions: List<Action>, callbacks: Callbacks) {
+        if (replay != null) return
         var remaining = 20_000
         fun Variables.execute(block: List<Action>) {
             for (action in block) {

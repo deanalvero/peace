@@ -1,24 +1,20 @@
 package io.github.deanalvero.peace.demoapp
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.ui.ImageComposeScene
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
 import io.github.deanalvero.peace.RemotePlayerState
-import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
 
 class GalleryScreenTest {
+    @get:Rule
+    val uiThread = UiThreadRule()
+
     @Test
     fun sectionsSeparateBasePlaybackFromComponentsAndApps() = runBlocking {
         assertEquals(
@@ -63,44 +59,9 @@ class GalleryScreenTest {
         assertEquals(GalleryScreen.Home, gallery.screen)
     }
 
-    private class Screen(width: Int, height: Int, official: OfficialRenderer? = null) : AutoCloseable {
-        val gallery = GalleryModel()
-        var exported: SampleFile? = null
-        var picked = false
-        private var time = 0L
-        private val scene = ImageComposeScene(width, height) {
-            MaterialTheme(colorScheme = lightColorScheme(primary = pine, onSurface = pine, surface = Color(0xfff6f8f5))) {
-                Surface { GalleryContent(gallery, { picked = true }, { exported = it }, official) }
-            }
-        }
-
-        fun render() {
-            repeat(10) { scene.render(++time * 100_000_000L).close() }
-        }
-
-        fun nodes() = buildMap<String, SemanticsNode> {
-            fun visit(node: SemanticsNode) {
-                for (text in node.config.getOrNull(SemanticsProperties.Text).orEmpty()) put(text.text, node)
-                for (text in node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()) put(text, node)
-                node.children.forEach(::visit)
-            }
-            scene.semanticsOwners.forEach { visit(it.rootSemanticsNode) }
-        }
-
-        fun tap(label: String) {
-            val nodes = nodes()
-            val point = checkNotNull(nodes[label]) { "Missing $label in ${nodes.keys}" }.boundsInRoot.center
-            scene.sendPointerEvent(PointerEventType.Press, point)
-            scene.sendPointerEvent(PointerEventType.Release, point)
-            render()
-        }
-
-        override fun close() = scene.close()
-    }
-
     @Test
     fun landscapeAppCanScrollWhileTheBarStaysVisible() {
-        Screen(720, 320).use { screen ->
+        GalleryStage(720, 320).use { screen ->
             screen.gallery.show(Sample.Timetable)
             screen.render()
             val nodes = screen.nodes()
@@ -117,7 +78,7 @@ class GalleryScreenTest {
 
     @Test
     fun homeOpensOnlyTheChosenSectionAndKeepsImportAvailable() {
-        Screen(390, 800).use { screen ->
+        GalleryStage(390, 800).use { screen ->
             screen.render()
             screen.tap("Import .rc")
             assertTrue(screen.picked)
@@ -148,7 +109,7 @@ class GalleryScreenTest {
 
     @Test
     fun packingProgressSurvivesTheFullScreenPreviewRoundTrip() {
-        Screen(390, 800).use { screen ->
+        GalleryStage(390, 800).use { screen ->
             screen.render()
             screen.tap("Full-screen apps")
             screen.tap("Packing assistant")
@@ -164,7 +125,7 @@ class GalleryScreenTest {
 
     @Test
     fun compactAppReturnsToTheActivePageAfterInspectingIt() {
-        Screen(360, 680).use { screen ->
+        GalleryStage(360, 680).use { screen ->
             screen.render()
             screen.tap("Full-screen apps")
             screen.tap("Ticket office")
@@ -186,7 +147,7 @@ class GalleryScreenTest {
             opened++
             return@OfficialRenderer { modifier, _ -> Text("Comparison", modifier) }
         }
-        Screen(390, 800, official).use { screen ->
+        GalleryStage(390, 800, official).use { screen ->
             screen.gallery.show(Sample.TicketOffice)
             screen.render()
             screen.tap("Exit full screen")
@@ -201,8 +162,45 @@ class GalleryScreenTest {
     }
 
     @Test
+    fun recordedAppCanDownloadEverySession() {
+        GalleryStage(390, 1200).use { screen ->
+            screen.gallery.show(Sample.PackingAssistant)
+            screen.render()
+            assertTrue("Recording" in screen.nodes())
+            assertFalse("Download logs" in screen.nodes())
+            screen.tap("Passport")
+            screen.tap("Exit full screen")
+            assertFalse("Recording" in screen.nodes())
+            screen.tap("Download logs")
+            val first = checkNotNull(screen.exported)
+            assertEquals("packing-assistant-log.json", first.name)
+            assertEquals(1, first.bytes.decodeToString().split("\"type\":\"payload\"").size - 1)
+            assertTrue("\"type\":\"tap\"" in first.bytes.decodeToString())
+            screen.tap("Reset")
+            screen.tap("Download logs")
+            assertEquals(2, screen.exported?.bytes?.decodeToString()?.split("\"type\":\"payload\"")?.size?.minus(1))
+        }
+    }
+
+    @Test
+    fun onlyFullScreenAppsAreRecorded() {
+        GalleryStage(1100, 720, OfficialRenderer { _, _, _ -> { _, _ -> } }).use { screen ->
+            screen.gallery.show(Sample.Switch)
+            screen.render()
+            assertFalse("Download logs" in screen.nodes())
+            assertTrue(screen.gallery.recordings.sessions().isEmpty())
+            screen.gallery.show(Sample.Timetable)
+            screen.render()
+            screen.tap("Exit full screen")
+            screen.tap("Official")
+            screen.tap("Download logs")
+            assertNull(screen.exported)
+        }
+    }
+
+    @Test
     fun appFillsWindowAndCanReturnToExportAndSource() {
-        Screen(1100, 720).use { screen ->
+        GalleryStage(1100, 720).use { screen ->
             screen.render()
             screen.tap("Full-screen apps")
             screen.tap("Island guide")

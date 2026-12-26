@@ -75,7 +75,7 @@ class RemoteControlsTest {
 
     @Test
     fun controlsRoundTripAndPlayWithoutHostActionsOrPlugins() = runBlocking {
-        val unsupported = setOf(Rc.Custom, Rc.Host, Rc.HostNamed, Rc.HostMetadata)
+        val unsupported = setOf(Rc.Custom.code, Rc.Host.code, Rc.HostNamed.code, Rc.HostMetadata.code)
         for (sample in GallerySection.Remote.samples + Sample.PackingAssistant) {
             val file = sample.file()
             val document = file.decode()

@@ -71,7 +71,7 @@ internal object SampleImages : BitmapLoader {
 }
 
 @Composable
-internal fun <T> loadResult(id: Any, read: suspend () -> T): Result<T>? {
+internal fun <T> loadResult(id: Any, read: suspend () -> T): Result<T>? = key(id) {
     val result by produceState<Result<T>?>(null, id) {
         value = try {
             Result.success(read())
@@ -81,7 +81,7 @@ internal fun <T> loadResult(id: Any, read: suspend () -> T): Result<T>? {
             Result.failure(failure)
         }
     }
-    return result
+    result
 }
 
 @Composable
@@ -117,7 +117,7 @@ internal fun PreviewPanel(
     var debug by remember { mutableStateOf(false) }
     var revision by remember { mutableIntStateOf(0) }
     PlayerPanel(fullScreen) {
-        Loaded(item, {
+        Loaded(source ?: item, {
             when (item) {
                 is Sample -> source?.decode() ?: item.decode()
                 is ImportedDocument -> item.document

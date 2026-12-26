@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import io.github.deanalvero.peace.core.PropertyCode
 import io.github.deanalvero.peace.internal.Attribute
 import io.github.deanalvero.peace.internal.Callbacks
 import io.github.deanalvero.peace.internal.Layout
@@ -95,14 +96,14 @@ public class CustomComponentScope internal constructor(
 
     public fun findProperty(property: CustomPropertyKey): CustomProperty? = properties.firstOrNull {
         it.key == property.id && when (property) {
-            is IntProperty -> it.type == 0 || it.type == 9
-            is FloatProperty -> it.type == 1
-            is StringProperty -> it.type == 2
-            is FloatReturnProperty -> it.type == 3 && Scalar(it.bits).variable != null
-            is TextReturnProperty -> it.type == 4
-            is IntReturnProperty -> it.type == 5
-            is ColorReturnProperty -> it.type == 6
-            is ColorProperty -> it.type == 7 || it.type == 8
+            is IntProperty -> it.type == PropertyCode.IntValue || it.type == PropertyCode.IntId
+            is FloatProperty -> it.type == PropertyCode.FloatValue
+            is StringProperty -> it.type == PropertyCode.Text
+            is FloatReturnProperty -> it.type == PropertyCode.FloatReturn && Scalar(it.bits).variable != null
+            is TextReturnProperty -> it.type == PropertyCode.TextReturn
+            is IntReturnProperty -> it.type == PropertyCode.IntReturn
+            is ColorReturnProperty -> it.type == PropertyCode.ColorReturn
+            is ColorProperty -> it.type == PropertyCode.ColorId || it.type == PropertyCode.ColorValue
         }
     }
 
@@ -142,17 +143,17 @@ public class CustomComponentScope internal constructor(
     override fun returnTextHandler(property: TextReturnProperty): (String) -> Unit = { returnText(property.id, it) }
     override fun returnColorHandler(property: ColorReturnProperty): (Color) -> Unit = { returnColor(property.id, it) }
 
-    public fun float(key: Int): Float? = property(key, 1)?.let { player.number(Scalar(it.bits)) }
+    public fun float(key: Int): Float? = property(key, PropertyCode.FloatValue)?.let { player.number(Scalar(it.bits)) }
 
-    public fun text(key: Int): String? = property(key, 2)?.let { player.text(it.bits) }
+    public fun text(key: Int): String? = property(key, PropertyCode.Text)?.let { player.text(it.bits) }
 
     public fun int(key: Int): Int? = findProperty(IntProperty(key))?.resolvedInt()
 
     public fun color(key: Int): Color? = findProperty(ColorProperty(key))?.resolvedInt()?.let { Color(it) }
 
     private fun CustomProperty.resolvedInt(): Int? = when (type) {
-        0, 8 -> bits
-        7, 9 -> player.value(bits) as? Int
+        PropertyCode.IntValue, PropertyCode.ColorValue -> bits
+        PropertyCode.ColorId, PropertyCode.IntId -> player.value(bits) as? Int
         else -> null
     }
 
@@ -165,17 +166,17 @@ public class CustomComponentScope internal constructor(
 
     public fun returnText(key: Int, value: String) {
         if (isMeasureProbe) return
-        property(key, 4)?.let { player.write(it.bits, value) }
+        property(key, PropertyCode.TextReturn)?.let { player.write(it.bits, value) }
     }
 
     public fun returnInt(key: Int, value: Int) {
         if (isMeasureProbe) return
-        property(key, 5)?.let { player.write(it.bits, value) }
+        property(key, PropertyCode.IntReturn)?.let { player.write(it.bits, value) }
     }
 
     public fun returnColor(key: Int, value: Color) {
         if (isMeasureProbe) return
-        property(key, 6)?.let { player.write(it.bits, value.toArgb()) }
+        property(key, PropertyCode.ColorReturn)?.let { player.write(it.bits, value.toArgb()) }
     }
 
     public val enabled: Boolean = visible && !isMeasureProbe &&

@@ -1,14 +1,14 @@
 package io.github.deanalvero.peace.demoapp
 
-import io.github.deanalvero.peace.RemotePlayerState
+import io.github.deanalvero.peace.core.Op
+import io.github.deanalvero.peace.creator.f
+import io.github.deanalvero.peace.creator.peaceCanvasDocument
+import io.github.deanalvero.peace.creator.ref
 
-private const val modeKey = 7
+internal const val modeKey = 7
 
-internal fun RemotePlayerState.selectTransport(index: Int) {
-    if (index in 0..2) setProperty(0, modeKey, index)
-}
 
-internal fun transit() = document("Pixel travel sign. Pick a train, ferry or bus.") {
+internal fun transit() = peaceCanvasDocument("Pixel travel sign. Pick a train, ferry or bus.") {
     val modes = listOf("TRAIN", "FERRY", "BUS")
     val labels = 0x200040
     val pictures = 0x200041
@@ -16,24 +16,24 @@ internal fun transit() = document("Pixel travel sign. Pick a train, ferry or bus
     val picture = 71
     val title = 72
     val letters = 73
-    op(Rc.PropertyBundle, 0, 64, -1, 1, modeKey, 0)
-    op(Rc.PropertyLookup, 0, selected, -1, modeKey, 0)
-    op(Rc.PropertyListener)
+    op(Op.PropertyBundle, 0, 64, -1, 1, modeKey, 0)
+    op(Op.PropertyLookup, 0, selected, -1, modeKey, 0)
+    op(Op.PropertyListener)
     short(0)
     word(2)
     word(-1)
     word(modeKey)
-    op(Rc.Haptic, 1)
+    haptic(1)
     end()
     bind(selected, 4, "mode")
     strings(labels, modes)
-    op(Rc.TextLookupInt, title, labels, selected)
+    op(Op.TextLookupInt, title, labels, selected)
     bind(title, 0, "vehicle")
 
     fun sprite(id: Int, rows: List<String>) {
         val palette = listOf(0, ink, amber, cream, 0xff489384.toInt())
         val pixels = rows.flatMap { row -> row.map { palette[it.digitToInt()] } }
-        op(Rc.Bitmap, id, (3 shl 16) or rows.first().length, rows.size, pixels.size * 4, *pixels.toIntArray())
+        op(Op.Bitmap, id, (3 shl 16) or rows.first().length, rows.size, pixels.size * 4, *pixels.toIntArray())
     }
     sprite(80, listOf(
         "000011110000", "001122221100", "012222222210", "013331133310",
@@ -50,8 +50,8 @@ internal fun transit() = document("Pixel travel sign. Pick a train, ferry or bus
         "013333333310", "013333333310", "012222222210", "013322223310",
         "011111111110", "001100001100", "001100001100", "000000000000"
     ))
-    op(Rc.IdList, pictures, 3, 80, 81, 82)
-    op(Rc.IdLookup, picture, pictures, ref(selected))
+    op(Op.IdList, pictures, 3, 80, 81, 82)
+    op(Op.IdLookup, picture, pictures, ref(selected))
 
     val glyphs = mapOf(
         'A' to listOf(14, 17, 17, 31, 17, 17, 17),
@@ -73,7 +73,7 @@ internal fun transit() = document("Pixel travel sign. Pick a train, ferry or bus
         }
         sprite(90 + index, rows)
     }
-    op(Rc.BitmapFont, letters)
+    op(Op.BitmapFont, letters)
     short(0)
     short(glyphs.size)
     glyphs.keys.forEachIndexed { index, char ->
@@ -83,9 +83,9 @@ internal fun transit() = document("Pixel travel sign. Pick a train, ferry or bus
     }
 
     paper(0xffd2ece0)
-    op(Rc.Paint, 1, 10)
-    op(Rc.DrawBitmapScaled, picture, 0.f, 0.f, 12.f, 12.f, 118.f, 16.f, 226.f, 124.f, 0x106, 1.f, title)
-    op(Rc.AnchorBitmapText, title, letters, 0.f, (-1).f, 172.f, 148.f, 0.f, 0.f)
+    op(Op.Paint, 1, 10)
+    op(Op.DrawBitmapScaled, picture, 0.f, 0.f, 12.f, 12.f, 118.f, 16.f, 226.f, 124.f, 0x106, 1.f, title)
+    op(Op.AnchorBitmapText, title, letters, 0.f, (-1).f, 172.f, 148.f, 0.f, 0.f)
     modes.forEachIndexed { i, name ->
         val left = 18 + 105 * i
         color(0xff153d39)

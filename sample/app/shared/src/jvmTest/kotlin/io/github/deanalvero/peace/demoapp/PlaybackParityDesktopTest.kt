@@ -23,6 +23,9 @@ import io.github.deanalvero.peace.RemotePlayerState
 import io.github.deanalvero.peace.RemoteSensor
 import io.github.deanalvero.peace.SensorFeature
 import io.github.deanalvero.peace.SoundFeature
+import io.github.deanalvero.peace.creator.f
+import io.github.deanalvero.peace.creator.math
+import io.github.deanalvero.peace.creator.ref
 import org.jetbrains.skia.Bitmap
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -123,7 +126,7 @@ class PlaybackParityDesktopTest {
 
     @Test
     fun explicitFeaturesAndTrustReachEmbeddedChildren() {
-        val child = document("Child") { op(181, 60, 0, 0, 0) }
+        val child = document("Child") { op(Rc.MatrixPath, 60, 0, 0, 0) }
         val bytes = document("Parent", layout = true) {
             op(Rc.Binary, 100, 1, 0)
             data(child)
@@ -172,7 +175,7 @@ class PlaybackParityDesktopTest {
 
     @Test
     fun featurePaintingStopsAtFirstHandlerAndReleasesOnRemoval() {
-        val state = RemotePlayerState(CoreDocument.decode(document("Feature") { op(181, 60, 0, 0, 0) }))
+        val state = RemotePlayerState(CoreDocument.decode(document("Feature") { op(Rc.MatrixPath, 60, 0, 0, 0) }))
         val events = mutableListOf<String>()
         fun feature(name: String, handles: Boolean) = object : RcPlayerFeature(Key(name)) {
             override val opcodes = setOf(181)

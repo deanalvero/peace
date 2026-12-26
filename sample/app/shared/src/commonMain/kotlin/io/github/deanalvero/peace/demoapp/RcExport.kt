@@ -9,7 +9,11 @@ fun interface OfficialRenderer {
 }
 
 internal class SampleFile(val sample: Sample, val bytes: ByteArray, val name: String = "${sample.name}.rc") {
-    fun decode(): CoreDocument = CoreDocument.decode(bytes, allowTextOnCircle = sample == Sample.Postmark)
+    private val document by lazy {
+        CoreDocument.decode(bytes, allowTextOnCircle = sample == Sample.Postmark)
+    }
+
+    fun decode(): CoreDocument = document
 }
 
 internal suspend fun Sample.file() = SampleFile(this, generate())

@@ -1,6 +1,8 @@
 package io.github.deanalvero.peace.demoapp
 
-internal fun splitButtonLayoutDemo() = document("Confirm ticket type", layout = true) {
+import io.github.deanalvero.peace.creator.peaceLayoutDocument
+
+internal fun splitButtonLayoutDemo() = peaceLayoutDocument("Confirm ticket type") {
     val types = listOf("Single", "Return", "Day pass")
     val type = choice("type", types)
     val action = lookup(type.id, types.map { "Confirm $it" })
@@ -9,23 +11,23 @@ internal fun splitButtonLayoutDemo() = document("Confirm ticket type", layout = 
     val confirmed = lookup(type.id, types.map { "$it confirmed" })
     bind(status, 0, "confirmation")
     panel(cream) {
-        label(status, 20, 700, ink)
-        container(Rc.Row, gap = 2, modifiers = { corners(26) }) {
-            container(Rc.Box, modifiers = {
+        Text(status, 20, 700, ink)
+        Row(gap = 2, modifiers = { corners(26) }) {
+            Box(modifiers = {
                 width(190)
                 height(52)
                 background(ink)
-                click(action) { op(Rc.SetText, status, confirmed) }
+                click(action) { setText(status, confirmed) }
             }) {
-                label(action, 16, 600, paperWhite)
+                Text(action, 16, 600, paperWhite)
             }
-            container(Rc.Box, modifiers = {
+            Box(modifiers = {
                 width(56)
                 height(52)
                 background(sea)
                 click(text("Next ticket type"), state = type.description) {
                     advance(type)
-                    op(Rc.SetText, status, pending)
+                    setText(status, pending)
                 }
             }) {
                 strokeIcon(color = paperWhite) {

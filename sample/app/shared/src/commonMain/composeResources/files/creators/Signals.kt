@@ -1,6 +1,12 @@
 package io.github.deanalvero.peace.demoapp
 
-internal fun signals() = document("Animated, colour-coded audio levels") {
+import io.github.deanalvero.peace.core.Op
+import io.github.deanalvero.peace.creator.f
+import io.github.deanalvero.peace.creator.math
+import io.github.deanalvero.peace.creator.peaceCanvasDocument
+import io.github.deanalvero.peace.creator.ref
+
+internal fun signals() = peaceCanvasDocument("Animated, colour-coded audio levels") {
     paper(0xff163837)
     font(13, mint, 3)
     drawText(text("LIVE    /    NORD RADIO"), 29, 40)
@@ -12,7 +18,7 @@ internal fun signals() = document("Animated, colour-coded audio levels") {
     val x = 62
     val top = 63
     function(bar, x) {
-        op(Rc.RoundRect, ref(x), ref(top), ref(64), 195.f, 5.f, 5.f)
+        op(Op.RoundRect, ref(x), ref(top), ref(64), 195.f, 5.f, 5.f)
     }
     loop(index, from = 0, until = 15) {
         expression(65, ref(index), 19.f, math(3), 32.f, math(1))

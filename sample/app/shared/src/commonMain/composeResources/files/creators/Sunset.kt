@@ -1,6 +1,8 @@
 package io.github.deanalvero.peace.demoapp
 
-internal fun sunset() = document("Sunset over a fjord with mountains and a cabin") {
+import io.github.deanalvero.peace.creator.peaceCanvasDocument
+
+internal fun sunset() = peaceCanvasDocument("Sunset over a fjord with mountains and a cabin") {
     paper(0xfff6c17e)
     color(0xfffff1c5)
     circle(235, 78, 46)

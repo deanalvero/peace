@@ -1,38 +1,52 @@
 package io.github.deanalvero.peace.demoapp
 
-internal fun travellersDocument() = document("Passenger counter", true, 304, 48) {
-    op(Rc.IntData, 60, 1)
-    bind(60, 4, "count")
-    val name = text("travellers")
-    root {
-        op(Rc.Custom, 11, -1, name, 4)
-        opProperty(1, 9, 60)
-        opProperty(2, 5, 60)
-        opProperty(3, 0, 6)
-        opProperty(4, 8, mint)
-        fill()
-        height(48)
-        op(Rc.Content, 12)
-        label(text("Travellers"), 17, 500, cream)
-        end()
-        end()
+import io.github.deanalvero.peace.core.Argb
+import io.github.deanalvero.peace.core.Op
+import io.github.deanalvero.peace.creator.Modifier
+import io.github.deanalvero.peace.creator.Targets
+import io.github.deanalvero.peace.creator.dp
+import io.github.deanalvero.peace.creator.f
+import io.github.deanalvero.peace.creator.math
+import io.github.deanalvero.peace.creator.namedInt
+import io.github.deanalvero.peace.creator.peaceDocument
+import io.github.deanalvero.peace.creator.peaceLayoutDocument
+import io.github.deanalvero.peace.creator.ref
+
+internal fun travellersDocument() = peaceDocument(
+    description = "Passenger counter",
+    width = 304,
+    height = 48,
+    target = Targets.Peace8WithCustomComponents(Travellers)
+) {
+    val count = namedInt("count", 1)
+    CustomComponent(
+        spec = Travellers,
+        modifier = Modifier.fillMaxWidth().height(48.dp),
+        properties = {
+            input(Travellers.Count, count)
+            bindReturn(Travellers.Changed, count)
+            input(Travellers.Limit, 6)
+            input(Travellers.Tint, Argb(mint))
+        }
+    ) {
+        Text("Travellers", 17, 500, cream)
     }
 }
 
-internal fun coachDocument() = document("Ticket class", true, 304, 48) {
+internal fun coachDocument() = peaceLayoutDocument("Ticket class", 304, 48) {
     val tickets = listOf(text("Standard"), text("First class"))
     val totals = listOf(text("Standard total"), text("First class total"))
     val dark = 0xff0a2e2a.toInt()
-    op(Rc.IntData, 60, 0)
+    op(Op.IntData, 60, 0)
     bind(60, 4, "coach")
     root {
-        container(Rc.State, state = 60, modifiers = {
+        StateLayout(state = 60, modifiers = {
             fill()
             height(48)
-            op(Rc.Animation, -1, 320.f, 1, 320.f, 1, 1, 1)
+            op(Op.Animation, -1, 320.f, 1, 320.f, 1, 1, 1)
         }) {
             repeat(2) { selected ->
-                container(Rc.Row, 1, gap = 4, modifiers = {
+                Row(1, gap = 4, modifiers = {
                     fill()
                     height(48)
                     corners(15)
@@ -41,17 +55,17 @@ internal fun coachDocument() = document("Ticket class", true, 304, 48) {
                 }) {
                     tickets.forEachIndexed { index, name ->
                         val active = index == selected
-                        container(Rc.Box, animation = if (active) 31 else -1, modifiers = {
-                            op(Rc.Width, 3, 1.f)
+                        Box(animation = if (active) 31 else -1, modifiers = {
+                            weightWidth()
                             height(40)
                             corners(11)
                             if (active) background(amber)
                             click(name) {
-                                op(Rc.SetInt, 60, index)
-                                op(Rc.HostMetadata, 8, totals[index])
+                                setInt(60, index)
+                                hostAction(8, totals[index])
                             }
                         }) {
-                            label(name, 15, if (active) 700 else 500, if (active) dark else mint)
+                            Text(name, 15, if (active) 700 else 500, if (active) dark else mint)
                         }
                     }
                 }
@@ -60,21 +74,21 @@ internal fun coachDocument() = document("Ticket class", true, 304, 48) {
     }
 }
 
-internal fun fares() = document("Fare calculator", layout = true) {
-    op(Rc.Binary, 100, 1, 0)
+internal fun fares() = peaceLayoutDocument("Fare calculator") {
+    op(Op.Binary, 100, 1, 0)
     data(travellersDocument())
     text("sample:coach", 101)
     text("USER:count", 102)
     text("USER:coach", 103)
     text("Standard total", 104)
-    op(Rc.IntData, 105, 2)
+    op(Op.IntData, 105, 2)
     bind(105, 4, "count")
-    op(Rc.IntData, 106, 0)
+    op(Op.IntData, 106, 0)
     expression(107, ref(106), 200.f, math(3), 449.f, math(1), ref(105), math(3))
     number(110, 107, " NOK")
 
     fun link(child: Int, mode: Int, parent: Int, source: Int) {
-        op(Rc.MapVariable, child)
+        op(Op.MapVariable, child)
         byte(mode)
         word(parent)
         word(source)
@@ -84,27 +98,27 @@ internal fun fares() = document("Fare calculator", layout = true) {
     link(81, 2, 106, 103)
     link(81, 3, 104, 8)
     root {
-        container(Rc.Column, 1, 6, modifiers = {
+        Column(1, 6, modifiers = {
             fill()
             height(248)
             background(ink)
             padding(20, 16)
         }) {
-            container(Rc.FitBox, 1, modifiers = { fill() }) {
-                label(text("Oslo to Bergen"), 25, 700, cream)
-                label(text("OSL to BGO"), 20, 700, cream)
+            FitBox(1, modifiers = { fill() }) {
+                Text("Oslo to Bergen", 25, 700, cream)
+                Text("OSL to BGO", 20, 700, cream)
             }
             repeat(2) {
-                op(Rc.Nested, 80 + it, -1, 100 + it)
+                op(Op.Nested, 80 + it, -1, 100 + it)
                 fill()
                 height(48)
                 end()
             }
-            container(Rc.CollapsibleRow, 6, gap = 10, modifiers = { fill() }) {
-                container(Rc.Box, modifiers = { op(Rc.Priority, 0, 1.f) }) {
-                    label(104, 16, 500, mint)
+            CollapsibleRow(6, gap = 10, modifiers = { fill() }) {
+                Box(modifiers = { op(Op.Priority, 0, 1.f) }) {
+                    Text(104, 16, 500, mint)
                 }
-                label(110, 23, 700, cream, 3)
+                Text(110, 23, 700, cream, 3)
             }
         }
     }

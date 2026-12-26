@@ -1,6 +1,8 @@
 package io.github.deanalvero.peace.demoapp
 
-internal fun radioButtonDemo() = document("Choose a seat", layout = true) {
+import io.github.deanalvero.peace.creator.peaceLayoutDocument
+
+internal fun radioButtonDemo() = peaceLayoutDocument("Choose a seat") {
     val options = listOf("Window", "Aisle", "No preference")
     val preference = choice("preference", options)
     panel(gap = 8) {
@@ -9,14 +11,14 @@ internal fun radioButtonDemo() = document("Choose a seat", layout = true) {
             val selected = selectedIndex(preference, index)
             val state = lookup(selected, listOf("Not selected", "Selected"))
             val name = text(title)
-            container(Rc.Row, horizontal = 1, gap = 12, modifiers = {
+            Row(horizontal = 1, gap = 12, modifiers = {
                 fill()
                 height(50)
                 surface(paperWhite, 12)
-                click(name, role = ControlRole.Radio, state = state) { op(Rc.SetInt, preference.id, index) }
+                click(name, role = ControlRole.Radio, state = state) { setInt(preference.id, index) }
                 padding(16, 0)
             }) {
-                container(Rc.State, state = selected) {
+                StateLayout(state = selected) {
                     repeat(2) { active ->
                         strokeIcon {
                             circle(12, 12, 10)
@@ -27,7 +29,7 @@ internal fun radioButtonDemo() = document("Choose a seat", layout = true) {
                         }
                     }
                 }
-                label(name, 16, 600, ink)
+                Text(name, 16, 600, ink)
             }
         }
     }

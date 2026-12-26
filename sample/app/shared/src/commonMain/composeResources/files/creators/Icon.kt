@@ -1,8 +1,11 @@
 package io.github.deanalvero.peace.demoapp
 
-internal fun iconDemo() = document("Travel icons", layout = true) {
+import io.github.deanalvero.peace.creator.OperationScope
+import io.github.deanalvero.peace.creator.peaceLayoutDocument
+
+internal fun iconDemo() = peaceLayoutDocument("Travel icons") {
     panel(cream) {
-        container(Rc.Row, horizontal = 6, modifiers = { fill() }) {
+        Row(horizontal = 6, modifiers = { fill() }) {
             travelIcon("Station") { pin() }
             travelIcon("Time") {
                 circle(12, 12, 10)
@@ -19,15 +22,15 @@ internal fun iconDemo() = document("Travel icons", layout = true) {
     }
 }
 
-private fun Creator.travelIcon(title: String, draw: Creator.() -> Unit) {
+private fun OperationScope.travelIcon(title: String, draw: OperationScope.() -> Unit) {
     val name = text(title)
-    container(Rc.Column, gap = 10, modifiers = {
+    Column(gap = 10, modifiers = {
         width(94)
         height(108)
         surface(paperWhite)
         semantics(name, ControlRole.Image)
     }) {
         strokeIcon(draw = draw)
-        label(name, 14, 600, ink)
+        Text(name, 14, 600, ink)
     }
 }

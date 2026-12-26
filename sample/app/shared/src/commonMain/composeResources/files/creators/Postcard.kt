@@ -1,8 +1,11 @@
 package io.github.deanalvero.peace.demoapp
 
+import io.github.deanalvero.peace.core.Op
+import io.github.deanalvero.peace.creator.f
+import io.github.deanalvero.peace.creator.peaceLayoutDocument
 import kotlin.math.abs
 
-internal fun postcard() = document("A mountain postcard with an expandable image caption", layout = true) {
+internal fun postcard() = peaceLayoutDocument("A mountain postcard with an expandable image caption") {
     val image = 60
     val expanded = 61
     val toggle = 62
@@ -26,59 +29,59 @@ internal fun postcard() = document("A mountain postcard with an expandable image
             else -> 0xfff0ab72
         }.toInt()
     }
-    op(Rc.Bitmap, image, (3 shl 16) or w, h, pixels.size * 4, *pixels)
-    op(Rc.ImageAttribute, pictureWidth, image, 0)
-    op(Rc.ImageAttribute, pictureHeight, image, 1 shl 16)
+    op(Op.Bitmap, image, (3 shl 16) or w, h, pixels.size * 4, *pixels)
+    op(Op.ImageAttribute, pictureWidth, image, 0)
+    op(Op.ImageAttribute, pictureHeight, image, 1 shl 16)
     number(68, pictureWidth, " x ")
     number(70, pictureHeight, " px")
-    op(Rc.TextMerge, caption, 68, 70)
-    op(Rc.Color, border, ink)
-    op(Rc.IntData, expanded, 1)
+    op(Op.TextMerge, caption, 68, 70)
+    op(Op.Color, border, ink)
+    op(Op.IntData, expanded, 1)
     bind(expanded, 4, "expanded")
     bind(caption, 0, "dimensions")
-    op(Rc.IntegerExpression, toggle, 0b110, 3, 1, expanded, 0x10002)
+    op(Op.IntegerExpression, toggle, 0b110, 3, 1, expanded, 0x10002)
 
     root {
-        container(Rc.Column, vertical = 2, gap = 10, modifiers = {
+        Column(vertical = 2, gap = 10, modifiers = {
             fill()
             height(248)
             background(cream)
             padding(16, 12)
         }) {
-            container(Rc.State, state = expanded, modifiers = {
+            StateLayout(state = expanded, modifiers = {
                 fill()
                 height(168)
             }) {
                 repeat(2) { details ->
-                    container(Rc.CollapsibleColumn, gap = 6, modifiers = {
-                        op(Rc.HeightIn, 0.f, if (details == 1) 168.f else 112.f)
-                        op(Rc.WidthIn, 0.f, 296.f)
-                        op(Rc.Clip)
+                    CollapsibleColumn(gap = 6, modifiers = {
+                        op(Op.HeightIn, 0.f, if (details == 1) 168.f else 112.f)
+                        op(Op.WidthIn, 0.f, 296.f)
+                        op(Op.Clip)
                     }) {
-                        op(Rc.Image, 80 + details, -1, image, 5, 1.f)
+                        op(Op.Image, 80 + details, -1, image, 5, 1.f)
                         fill()
                         height(112)
                         corners(12)
                         end()
-                        if (details == 1) container(Rc.Row, 6, modifiers = {
-                            op(Rc.Priority, 1, 1.f)
+                        if (details == 1) Row(6, modifiers = {
+                            op(Op.Priority, 1, 1.f)
                             fill()
                             height(38)
                         }) {
-                            label(text("Midnight sun"), 17, 700, ink)
-                            label(caption, 13, 500, ink, 3)
+                            Text("Midnight sun", 17, 700, ink)
+                            Text(caption, 13, 500, ink, 3)
                         }
                     }
                 }
             }
-            container(Rc.Box, modifiers = {
+            Box(modifiers = {
                 width(192)
                 height(46)
                 corners(14)
-                op(Rc.Border, 2, border, 0, 0, 2.f, 14.f, 0, 0, 0, 0, 2)
-                op(Rc.Ripple)
-                click(text("Toggle postcard details")) { op(Rc.SetIntExpression, 0, expanded, 0, toggle) }
-            }) { label(text("Toggle details"), 14, 700, ink) }
+                op(Op.Border, 2, border, 0, 0, 2.f, 14.f, 0, 0, 0, 0, 2)
+                ripple()
+                click(text("Toggle postcard details")) { setIntExpression(expanded, toggle) }
+            }) { Text("Toggle details", 14, 700, ink) }
         }
     }
 }

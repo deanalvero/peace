@@ -37,6 +37,7 @@ import io.github.deanalvero.peace.LocalCustomComponent
 import io.github.deanalvero.peace.RemoteDocumentPlayer
 import io.github.deanalvero.peace.RemotePlayerState
 import io.github.deanalvero.peace.StringProperty
+import io.github.deanalvero.peace.creator.f
 import io.github.deanalvero.peace.customComponents
 import kotlin.test.Test
 import kotlin.test.assertEquals

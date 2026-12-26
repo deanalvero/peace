@@ -1,8 +1,11 @@
 package io.github.deanalvero.peace.demoapp
 
-internal fun horizontalDividerDemo() = document("Departures separated by a rule", layout = true) {
+import io.github.deanalvero.peace.creator.OperationScope
+import io.github.deanalvero.peace.creator.peaceLayoutDocument
+
+internal fun horizontalDividerDemo() = peaceLayoutDocument("Departures separated by a rule") {
     panel {
-        container(Rc.Column, gap = 18, modifiers = {
+        Column(gap = 18, modifiers = {
             fill()
             surface(paperWhite)
             padding(20, 20)
@@ -14,9 +17,9 @@ internal fun horizontalDividerDemo() = document("Departures separated by a rule"
     }
 }
 
-private fun Creator.departure(time: String, destination: String) {
-    container(Rc.Row, horizontal = 6, modifiers = { fill() }) {
-        label(text(destination), 19, 600, ink)
-        label(text(time), 17, 700, sea, 3)
+private fun OperationScope.departure(time: String, destination: String) {
+    Row(horizontal = 6, modifiers = { fill() }) {
+        Text(destination, 19, 600, ink)
+        Text(time, 17, 700, sea, 3)
     }
 }

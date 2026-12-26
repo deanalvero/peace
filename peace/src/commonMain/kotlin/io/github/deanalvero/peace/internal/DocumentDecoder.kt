@@ -3,6 +3,8 @@ package io.github.deanalvero.peace.internal
 import io.github.deanalvero.peace.DiagnosticKind
 import io.github.deanalvero.peace.DocumentException
 import io.github.deanalvero.peace.PlayerDiagnostic
+import io.github.deanalvero.peace.core.PropertyCode
+import io.github.deanalvero.peace.core.Protocol
 
 internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: Boolean) {
     private val wire = Wire(bytes)
@@ -12,7 +14,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
     private val warnedOps = mutableSetOf<Op>()
 
     private fun mutableId(id: Int, offset: Int = wire.position - 4): Int {
-        if (id !in 0 until 10_000 && warnedIds.add(id)) {
+        if (id !in 0 until Protocol.MaxStateIds && warnedIds.add(id)) {
             notices += PlayerDiagnostic(
                 DiagnosticKind.Limit, "AndroidX ignores state updates for ID $id outside 0–9999", offset, id
             )
@@ -46,7 +48,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
         }
         val owners = mutableMapOf<Int, Int>()
         val deferred = mutableMapOf<Int, Any>()
-        var remaining = 20_000
+        var remaining = Protocol.MaxOperations
         fun validate(group: Group, owner: Int?, depth: Int) {
             checkDepth(depth)
             remaining -= group.drawing.size + group.children.size + group.areas.size + group.modifiers.size + group.bindings.size + group.deferred.size
@@ -92,34 +94,13 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
     }
 
     private fun checkDepth(depth: Int) {
-        if (depth > 48) wire.fail("Container nesting exceeds 48 levels")
+        if (depth > Protocol.MaxDepth) wire.fail("Container nesting exceeds 48 levels")
     }
 
     private fun next(): Op {
         val op = wire.op()
         val profiles = header.profiles
-        val family = profiles and 0x300
-        val androidX = family == 0x200
-        val experimental = header.api >= 7 && family != 0 && profiles and 1 != 0
-        val allowed = when (op) {
-            Op.ParticleCompare, Op.CoreText, Op.TextStyle, Op.AlignBy, Op.Subtext, Op.TextTransform, Op.MeasureBitmapText,
-            Op.BitmapPath, Op.AnchorBitmapText, Op.DynamicList, Op.ListUpdate, Op.ThemeColor,
-            Op.IdLookup, Op.MatrixPath, Op.PathExpression, Op.Wake, Op.Skip, Op.Offscreen ->
-                header.api >= 7 && family != 0
-            Op.CircleText -> header.api >= 7 && allowTextOnCircle
-            Op.Shader -> header.api == 6 || androidX
-            Op.Font -> header.api >= 7 && androidX
-            Op.PropertyBundle, Op.PropertyLookup, Op.PropertyListener, Op.EventHandler,
-            Op.Custom, Op.TextInput -> experimental && androidX
-            Op.Mesh3D, Op.Camera, Op.Matrix3D, Op.Draw3D, Op.Paint3D, Op.Lights, Op.Surface3D, Op.Texture, Op.Primitive,
-            Op.AddMesh, Op.DrawMesh, Op.MatrixMesh,
-            Op.VectorExpression, Op.Constraints, Op.Nested, Op.Flow, Op.MultiClick, Op.PathClipModifier,
-            Op.Compute, Op.Reference, Op.Include, Op.Define, Op.Expand, Op.Argument, Op.Block, Op.ForEach,
-            Op.Sound, Op.SoundExpression, Op.PlaySound, Op.Binary, Op.MapVariable -> experimental
-            Op.RootBehavior -> header.api == 6 || (family != 0 && profiles and 2 != 0)
-            Op.Comment, Op.MatrixData, Op.MatrixExpression, Op.MatrixVector -> header.api >= 7
-            else -> true
-        }
+        val allowed = Protocol.permits(op, header.api, profiles, allowTextOnCircle)
         if (!allowed) throw DocumentException(
             wire.position - 1, "$op (${op.code}) outside declared profile 0x${profiles.toString(16)} for API ${header.api}"
         )
@@ -209,7 +190,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
         }
         fun include(inner: Group) {
             expanded += inner.contentIds.size + inner.modifiers.size + inner.children.size + inner.drawing.size + inner.areas.size + inner.bindings.size + inner.edits.size + inner.effects.size
-            if (expanded > 20_000) fail("Expanded operation limit exceeded")
+            if (expanded > Protocol.MaxOperations) fail("Expanded operation limit exceeded")
             modifiers += inner.modifiers
             children += inner.children
             drawing += inner.drawing
@@ -230,7 +211,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
             }
             val outputs = program.locals.keys + body.edits.map { it.list }
             expanded += outputs.size
-            if (expanded > 20_000) fail("Expanded state limit exceeded")
+            if (expanded > Protocol.MaxOperations) fail("Expanded state limit exceeded")
             for (id in outputs) {
                 val result = ProgramResult(program, id, defaults[id])
                 if (result.depth > 32) fail("Too many chained assignments")
@@ -510,7 +491,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                 }
                 else -> if (!data(op)) fail("Unexpected $op outside an action container")
             }
-            if (modifiers.size > 96) fail("Too many modifiers on one component")
+            if (modifiers.size > Protocol.MaxModifiers) fail("Too many modifiers on one component")
         }
         Group(modifiers, children, drawing, areas, edits, effects, contentIds, canvas, legacyCanvas, bindings = bindings)
     }
@@ -568,10 +549,10 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
             }
             Op.Custom -> {
                 val config = id()
-                val properties = List(count(int(), 256)) {
+                val properties = List(count(int(), Protocol.MaxProperties)) {
                     val key = short().toShort().toInt()
                     val type = short()
-                    val bits = if (type == 1) scalar().bits else int()
+                    val bits = if (type == PropertyCode.FloatValue) scalar().bits else int()
                     CustomValue(key, type, bits)
                 }
                 Node(Layout.Custom, id, group(depth), dataId = config, properties = properties)
@@ -641,7 +622,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
             Op.PathAppend -> {
                 val path = defaults[id()] as? PathData ?: fail("Append to unknown path")
                 path.segments += segments()
-                if (path.segments.size > 20_000) fail("Too many path segments")
+                if (path.segments.size > Protocol.MaxOperations) fail("Too many path segments")
             }
             Op.PathTween -> defaults[declare()] = PathBlend(id(), Tween(id(), scalar()))
             Op.FloatData -> defaults[declare()] = scalar()
@@ -662,7 +643,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                 val id = declare()
                 val source = imageSource()
                 bitmapPixels += source.width.toLong() * source.height
-                if (bitmapPixels > 16_777_216) fail("Total bitmap pixel limit exceeded")
+                if (bitmapPixels > Protocol.MaxPixels) fail("Total bitmap pixel limit exceeded")
                 defaults[id] = source
             }
             else -> return false

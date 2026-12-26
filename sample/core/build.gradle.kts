@@ -37,7 +37,7 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
-            // put your Multiplatform dependencies here
+            api(project(":peace-core"))
         }
         commonTest.dependencies {
             implementation(libs.kotlin.test)

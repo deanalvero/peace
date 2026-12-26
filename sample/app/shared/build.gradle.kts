@@ -63,7 +63,8 @@ kotlin {
         commonMain.dependencies {
             api(project(":sample:core"))
             implementation(project(":peace"))
-            implementation(project(":peace-custom-components"))
+            implementation(project(":peace-components"))
+            implementation(project(":peace-components-creator"))
             implementation(project(":peace-analytics"))
             implementation(libs.compose.runtime)
             implementation(libs.compose.foundation)

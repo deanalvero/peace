@@ -9,6 +9,8 @@ import androidx.compose.ui.input.pointer.PointerType
 import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.RemoteDocumentPlayer
 import io.github.deanalvero.peace.RemotePlayerState
+import io.github.deanalvero.peace.creator.f
+import io.github.deanalvero.peace.creator.ref
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue

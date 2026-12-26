@@ -74,6 +74,7 @@ kotlin {
     sourceSets {
         commonMain {
             dependencies {
+                implementation(project(":peace-core"))
                 implementation(libs.kotlin.stdlib)
                 api(libs.compose.runtime)
                 api(libs.compose.ui)

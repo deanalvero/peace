@@ -76,7 +76,7 @@ internal fun GalleryHome(gallery: GalleryModel, pick: () -> Unit) {
                 }
             }
             HomeCard(
-                "Peace analytics", "Replay sessions from the full-screen apps and see where people tap.",
+                SessionAnalyticsTitle, "Replay recorded sessions and visualize interactions with tap heatmaps.",
                 Color(0xffffd3c2), wide, gallery::analyse
             ) { AnalyticsArt(it) }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {

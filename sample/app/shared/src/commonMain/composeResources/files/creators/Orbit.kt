@@ -1,6 +1,12 @@
 package io.github.deanalvero.peace.demoapp
 
-internal fun orbit() = document("A planet orbiting a bright sun") {
+import io.github.deanalvero.peace.core.Op
+import io.github.deanalvero.peace.creator.f
+import io.github.deanalvero.peace.creator.math
+import io.github.deanalvero.peace.creator.peaceCanvasDocument
+import io.github.deanalvero.peace.creator.ref
+
+internal fun orbit() = peaceCanvasDocument("A planet orbiting a bright sun") {
     paper(0xff101f3a)
     color(0xffa6beeb)
     repeat(26) { circle((it * 123) % 344, (it * 59) % 248, 1) }
@@ -17,8 +23,8 @@ internal fun orbit() = document("A planet orbiting a bright sun") {
     expression(60, elapsed, 45.f, math(3))
     val translate = ref(0x320008)
     val rotateZ = ref(0x320004)
-    op(Rc.MatrixExpression, 61, 0, 5, 172.f, 124.f, translate, ref(60), rotateZ)
+    op(Op.MatrixExpression, 61, 0, 5, 172.f, 124.f, translate, ref(60), rotateZ)
     transformPoint(matrix = 61, x = 88, y = 0, outX = 62, outY = 63)
     color(0xff7bd8ce)
-    op(Rc.Circle, ref(62), ref(63), 14.f)
+    op(Op.Circle, ref(62), ref(63), 14.f)
 }

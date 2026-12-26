@@ -1,6 +1,11 @@
 package io.github.deanalvero.peace.demoapp
 
-internal fun peaks() = document("Overlapping mountain paths and a rising sun") {
+import io.github.deanalvero.peace.core.Op
+import io.github.deanalvero.peace.creator.f
+import io.github.deanalvero.peace.creator.peaceCanvasDocument
+import io.github.deanalvero.peace.creator.ref
+
+internal fun peaks() = peaceCanvasDocument("Overlapping mountain paths and a rising sun") {
     paper(0xfff9e7c3)
     color(0xffef845e)
     circle(223, 91, 53)
@@ -12,19 +17,19 @@ internal fun peaks() = document("Overlapping mountain paths and a rising sun") {
             ref(11), x.f, y.f, (x + w).f, 200.f,
             ref(15), ref(16)
         )
-        op(Rc.PathData, id, path.size, *path)
+        op(Op.PathData, id, path.size, *path)
     }
 
     peak(60, 129, 57, 112)
     peak(61, 218, 94, 108)
-    op(Rc.CombinePath, 62, 60, 61)
+    op(Op.CombinePath, 62, 60, 61)
     byte(1)
     color(0xff47998b)
-    op(Rc.DrawPath, 60)
+    op(Op.DrawPath, 60)
     color(0xff22706b)
-    op(Rc.DrawPath, 61)
+    op(Op.DrawPath, 61)
     color(0xff123e44)
-    op(Rc.DrawPath, 62)
+    op(Op.DrawPath, 62)
     color(0xfffff5de)
     pill(43, 79, 58, 6)
     pill(264, 61, 39, 5)

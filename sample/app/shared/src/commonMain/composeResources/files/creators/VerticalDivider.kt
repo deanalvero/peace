@@ -1,8 +1,11 @@
 package io.github.deanalvero.peace.demoapp
 
-internal fun verticalDividerDemo() = document("Ticket details in three columns", layout = true) {
+import io.github.deanalvero.peace.creator.OperationScope
+import io.github.deanalvero.peace.creator.peaceLayoutDocument
+
+internal fun verticalDividerDemo() = peaceLayoutDocument("Ticket details in three columns") {
     panel(lavender) {
-        container(Rc.Row, horizontal = 7, modifiers = {
+        Row(horizontal = 7, modifiers = {
             fill()
             height(112)
             surface(paperWhite)
@@ -16,9 +19,9 @@ internal fun verticalDividerDemo() = document("Ticket details in three columns",
     }
 }
 
-private fun Creator.ticketValue(name: String, value: String) {
-    container(Rc.Column, gap = 6) {
+private fun OperationScope.ticketValue(name: String, value: String) {
+    Column(gap = 6) {
         caption(name)
-        label(text(value), 24, 700, ink)
+        Text(value, 24, 700, ink)
     }
 }

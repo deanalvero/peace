@@ -235,8 +235,8 @@ class GalleryPlaybackTest {
         water.updateTime(Instant.fromEpochMilliseconds(0), 0f)
         assertEquals(0.5f, water.floatState("phase").value)
         val snow = CoreDocument.decode(snowfall()).inspect()
-        assertTrue(Rc.ParticleLoop in snow.operations)
-        assertTrue(Rc.DrawMesh in snow.operations)
+        assertTrue(Rc.ParticleLoop.code in snow.operations)
+        assertTrue(Rc.DrawMesh.code in snow.operations)
     }
 
     @Test
@@ -252,16 +252,16 @@ class GalleryPlaybackTest {
     @Test
     fun planetUsesATexturedSurfaceAndAMoon() {
         val operations = CoreDocument.decode(planet()).inspect().operations
-        assertTrue(Rc.Texture in operations)
-        assertTrue(Rc.Surface3D in operations)
-        assertTrue(Rc.Primitive in operations)
-        assertEquals(2, operations[Rc.Draw3D])
+        assertTrue(Rc.Texture.code in operations)
+        assertTrue(Rc.Surface3D.code in operations)
+        assertTrue(Rc.Primitive.code in operations)
+        assertEquals(2, operations[Rc.Draw3D.code])
     }
 
     @Test
     fun circularTextRemainsOptInForImports() = runBlocking {
         val doc = Sample.Postmark.decode()
-        assertTrue(Rc.CircleText in doc.inspect().operations)
+        assertTrue(Rc.CircleText.code in doc.inspect().operations)
         assertFailsWith<DocumentException> { decodeImport("copy.rc") { postmark() } }
         Unit
     }

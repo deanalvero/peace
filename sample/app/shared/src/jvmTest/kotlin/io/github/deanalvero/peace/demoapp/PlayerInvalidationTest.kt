@@ -14,6 +14,8 @@ import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.CustomContent
 import io.github.deanalvero.peace.RemoteDocumentPlayer
 import io.github.deanalvero.peace.RemotePlayerState
+import io.github.deanalvero.peace.creator.f
+import io.github.deanalvero.peace.creator.ref
 import io.github.deanalvero.peace.customComponents
 import kotlin.test.Test
 import kotlin.test.assertContentEquals

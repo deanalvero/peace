@@ -32,10 +32,10 @@ internal fun resolveSampleDocument(url: String): ByteArray? =
 internal val fareDocuments = RcResolver(::resolveSampleDocument)
 
 private val travellers: CustomContent = { modifier, children ->
-    val limit = (int(3) ?: 6).coerceIn(1, 20)
-    val count = (int(1) ?: 1).coerceIn(1, limit)
-    val tint = color(4) ?: Color.White
-    TravellerCounter(modifier, count, limit, tint, { returnInt(2, it) }) { children() }
+    val limit = (int(Travellers.Limit.id) ?: 6).coerceIn(1, 20)
+    val count = (int(Travellers.Count.id) ?: 1).coerceIn(1, limit)
+    val tint = color(Travellers.Tint.id) ?: Color.White
+    TravellerCounter(modifier, count, limit, tint, { returnInt(Travellers.Changed.id, it) }) { children() }
 }
 
 @Composable
@@ -62,7 +62,7 @@ fun TravellerCounter(
     }
 }
 
-internal val fareComponents = customComponents(mapOf("travellers" to travellers))
+internal val fareComponents = customComponents(mapOf(Travellers.config to travellers))
 
 @Composable
 private fun StepButton(add: Boolean, enabled: Boolean, tint: Color, action: () -> Unit) {

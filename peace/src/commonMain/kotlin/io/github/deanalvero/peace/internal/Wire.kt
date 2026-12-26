@@ -1,52 +1,13 @@
 package io.github.deanalvero.peace.internal
 
 import io.github.deanalvero.peace.DocumentException
+import io.github.deanalvero.peace.core.Protocol
 
-internal const val PlayerApiLevel = 8
-internal const val PlayerProfile = 0x200
+internal const val PlayerApiLevel = Protocol.ApiLevel
+internal const val PlayerProfile = Protocol.AndroidX
 internal const val IndirectId = 1 shl 30
 
-internal enum class Op(val code: Int) {
-    Header(0), Width(16), Paint(40), Rect(42), DrawText(43), Circle(46), Line(47),
-    RoundRect(51), Sector(52), RoundedClip(54), Background(55), Oval(56), CircleText(57), Padding(58),
-    Click(59), Theme(63), ClickArea(64), RootBehavior(65), Height(67), FloatData(80),
-    Custom(93), Bitmap(101), TextData(102), Description(103), Border(107), Clip(108),
-    Nested(121), AnchoredText(133), Named(137), Color(138), IntData(140), BooleanData(143), LongData(148),
-    Arc(152), CanvasOperations(173), Comment(185), Root(200), Content(201), Box(202),
-    Row(203), Column(204), Canvas(205), CanvasContent(207), Text(208), Host(209),
-    HostNamed(210), Visibility(211), SetInt(212), SetText(213), End(214), HostMetadata(216),
-    Offset(221), SetFloat(222), ZIndex(223), Graphics(224), Scroll(226), WidthIn(231),
-    HeightIn(232), Image(234), RunActions(236), AlignBy(237), CoreText(239), Flow(240), TextStyle(242),
-    Constraints(243), Semantics(250),
-    Animation(14), ClipPath(38), ClipRect(39), DrawBitmap(44), DrawBitmapInt(66),
-    FloatExpression(81), PathData(123), DrawPath(124), DrawTweenPath(125), Scale(126),
-    Translate(127), Skew(128), Rotate(129), Save(130), Restore(131), ColorExpression(134),
-    TextFromFloat(135), TextMerge(136), IntegerExpression(144), IdList(146), FloatList(147),
-    DrawBitmapScaled(149), ComponentValue(150), TextLookup(151), TextLookupInt(153),
-    TextLength(156), TouchExpression(157), PathTween(158), PathCreate(159), PathAppend(160),
-    ImageAttribute(171), Subtext(182), SetIntExpression(218), TouchDown(219), TouchUp(220),
-    TouchCancel(225), SetFloatExpression(227), PathClipModifier(109),
-    MultiClick(83), Ripple(229), ColorAttribute(180), TextTransform(199),
-    Binary(41), MapVariable(122), State(217), FitBox(176), CollapsibleRow(230),
-    CollapsibleColumn(233), Priority(235), Marquee(228), TextInput(60),
-    Component(2), BitmapText(48), BitmapPath(49), PathText(53), DrawContent(139),
-    PlaySound(141), Reference(142), DataMap(145), MapLookup(154), MeasureText(155),
-    Particles(161), ParticleLoop(163), Impulse(164), Process(165), Call(166), BitmapFont(167),
-    Function(168), Sound(169), TextAttribute(170), TimeAttribute(172), ContentDrawing(174),
-    CombinePath(175), Haptic(177), Conditional(178), Debug(179), MatrixPath(181),
-    MeasureBitmapText(183), AnchorBitmapText(184), MatrixData(186), MatrixExpression(187),
-    MatrixVector(188), Font(189), Offscreen(190), Wake(191), IdLookup(192), PathExpression(193),
-    ThemeColor(196), DynamicList(197), ListUpdate(198), SoundExpression(206), Loop(215),
-    Compute(238), Skip(241), ForEach(244), Include(245), Define(246), Expand(247), Argument(248), Block(249),
-    Shader(45), PropertyBundle(95), PropertyLookup(96), PropertyListener(98), EventHandler(100),
-    AddMesh(104), DrawMesh(105), MatrixMesh(106),
-    Mesh3D(110), Camera(111), Matrix3D(112), Draw3D(113), Paint3D(114), Lights(115),
-    VectorExpression(116), Surface3D(117), Texture(118), Primitive(120), ParticleCompare(194);
-
-    companion object {
-        val byCode = entries.associateBy(Op::code)
-    }
-}
+internal typealias Op = io.github.deanalvero.peace.core.Op
 
 internal class Wire(private var bytes: ByteArray) {
     var position = 0
@@ -57,7 +18,7 @@ internal class Wire(private var bytes: ByteArray) {
     private var operations = 0
 
     init {
-        if (bytes.size > 4 * 1024 * 1024) fail("Document exceeds 4 MiB")
+        if (bytes.size > Protocol.MaxBytes) fail("Document exceeds 4 MiB")
     }
 
     fun fail(reason: String): Nothing = throw DocumentException(position, reason)
@@ -68,7 +29,7 @@ internal class Wire(private var bytes: ByteArray) {
     }
 
     fun op(): Op {
-        if (++operations > 20_000) fail("Too many operations")
+        if (++operations > Protocol.MaxOperations) fail("Too many operations")
         val code = byte()
         counts[code] = (counts[code] ?: 0) + 1
         return Op.byCode[code] ?: throw DocumentException(position - 1, "Unsupported opcode $code")
@@ -80,7 +41,7 @@ internal class Wire(private var bytes: ByteArray) {
     val systemIds = mutableSetOf<Int>()
 
     fun observe(value: Scalar): Scalar {
-        value.variable?.takeIf { it in 1..35 }?.let(systemIds::add)
+        value.variable?.takeIf { it in 1..Protocol.SystemIds }?.let(systemIds::add)
         return value
     }
 
@@ -118,7 +79,7 @@ internal class Wire(private var bytes: ByteArray) {
 
     fun <T> expand(body: ByteArray, arguments: Map<Int, Int>, read: () -> T): T {
         expandedBytes += body.size
-        if (expandedBytes > 8 * 1024 * 1024) fail("Expansion limit exceeded")
+        if (expandedBytes > Protocol.MaxExpansionBytes) fail("Expansion limit exceeded")
         val outer = bytes
         val cursor = position
         val previous = remap
@@ -158,7 +119,7 @@ internal class Wire(private var bytes: ByteArray) {
         return value
     }
 
-    fun text(limit: Int = 4_000): String {
+    fun text(limit: Int = Protocol.MaxTextBytes): String {
         val length = count(int(), limit)
         if (length > bytes.size - position) fail("Truncated string")
         val start = position
@@ -175,7 +136,7 @@ internal class Wire(private var bytes: ByteArray) {
         val major = int()
         val minor = int()
         val patch = int()
-        val properties = major == 0x048c0001
+        val properties = major == Protocol.HeaderMagic
         if ((!properties && major != 1) || minor !in 0..2 || patch < 0) {
             fail("Unsupported header or document version")
         }

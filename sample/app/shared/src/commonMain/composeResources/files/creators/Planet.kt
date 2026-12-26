@@ -1,10 +1,15 @@
 package io.github.deanalvero.peace.demoapp
 
+import io.github.deanalvero.peace.core.Op
+import io.github.deanalvero.peace.creator.f
+import io.github.deanalvero.peace.creator.math
+import io.github.deanalvero.peace.creator.peaceCanvasDocument
+import io.github.deanalvero.peace.creator.ref
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-internal fun planet() = document("A rotating ocean planet and a small moon") {
+internal fun planet() = peaceCanvasDocument("A rotating ocean planet and a small moon") {
     val turn = 60
     val sea = 61
     val globe = 62
@@ -26,19 +31,19 @@ internal fun planet() = document("A rotating ocean planet and a small moon") {
             else -> 0xff3566a3
         }.toInt()
     }
-    op(Rc.Bitmap, sea, (3 shl 16) or w, h, texture.size * 4, *texture)
-    op(Rc.Surface3D, globe, 2, 0, 3, 0.76f.f, 33.f, 17.f, 0, 0, 0)
-    op(Rc.Primitive, moon, 0, 16.f, 0, 1, 4, 0.14f.f, 1.03f.f, 0.47f.f, 0.f)
-    op(Rc.Camera, 1, 6, (-1.387f).f, 1.387f.f, (-1).f, 1.f, 0.f, 10.f,
+    op(Op.Bitmap, sea, (3 shl 16) or w, h, texture.size * 4, *texture)
+    op(Op.Surface3D, globe, 2, 0, 3, 0.76f.f, 33.f, 17.f, 0, 0, 0)
+    op(Op.Primitive, moon, 0, 16.f, 0, 1, 4, 0.14f.f, 1.03f.f, 0.47f.f, 0.f)
+    op(Op.Camera, 1, 6, (-1.387f).f, 1.387f.f, (-1).f, 1.f, 0.f, 10.f,
         9, 0.f, 0.f, 4.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f
     )
     paper(0xff111f38)
     color(0xff92b0c6)
     repeat(34) { i -> circle((i * 73 + 34) % 344, (i * 151 + 27) % 248, 1) }
     color(0xffffecd0)
-    op(Rc.Draw3D, moon, 0)
-    op(Rc.Matrix3D, 3, 4, (-0.4f).f, 0.f, 0.f, 1.f)
-    op(Rc.Matrix3D, 3, 4, ref(turn), 0.f, 1.f, 0.f)
-    op(Rc.Texture, sea)
-    op(Rc.Draw3D, globe, 0)
+    op(Op.Draw3D, moon, 0)
+    op(Op.Matrix3D, 3, 4, (-0.4f).f, 0.f, 0.f, 1.f)
+    op(Op.Matrix3D, 3, 4, ref(turn), 0.f, 1.f, 0.f)
+    op(Op.Texture, sea)
+    op(Op.Draw3D, globe, 0)
 }

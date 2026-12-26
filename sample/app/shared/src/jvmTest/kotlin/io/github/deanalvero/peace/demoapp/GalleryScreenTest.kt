@@ -18,10 +18,10 @@ class GalleryScreenTest {
     @Test
     fun sectionsSeparateBasePlaybackFromComponentsAndApps() = runBlocking {
         assertEquals(
-            listOf("Remote Compose components", "Custom components", "Peace examples", "Full-screen apps"),
+            listOf("Basic components", "Custom components", "Feature showcase", "Full-screen apps"),
             GallerySection.entries.map { it.title }
         )
-        assertEquals("Explore navigation and adaptive layouts with these app examples", GallerySection.Apps.description)
+        assertEquals("Experience navigation, adaptive layouts and interactive app flows.", GallerySection.Apps.description)
         assertEquals(29, GallerySection.Remote.samples.size)
         val samples = GallerySection.entries.flatMap { it.samples }
         assertEquals(Sample.entries.size, samples.size)
@@ -82,7 +82,7 @@ class GalleryScreenTest {
             screen.render()
             screen.tap("Import .rc")
             assertTrue(screen.picked)
-            screen.tap("Remote Compose components")
+            screen.tap("Basic components")
             assertTrue("List item" in screen.nodes())
             assertFalse("Rail pass" in screen.nodes())
             screen.tap("Switch")
@@ -95,7 +95,7 @@ class GalleryScreenTest {
             assertTrue("RemoteControls.kt" in screen.nodes())
             screen.tap("‹   Examples")
             screen.tap("Back to gallery")
-            screen.tap("Peace examples")
+            screen.tap("Feature showcase")
             assertTrue("Rail pass" in screen.nodes())
             assertFalse("Lookout" in screen.nodes())
             screen.tap("Back to gallery")

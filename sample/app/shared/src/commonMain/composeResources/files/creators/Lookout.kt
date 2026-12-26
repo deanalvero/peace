@@ -1,16 +1,18 @@
 package io.github.deanalvero.peace.demoapp
 
+import io.github.deanalvero.peace.core.Argb
+import io.github.deanalvero.peace.creator.Modifier
+import io.github.deanalvero.peace.creator.Targets
+import io.github.deanalvero.peace.creator.add
+import io.github.deanalvero.peace.creator.bitmap
+import io.github.deanalvero.peace.creator.color
+import io.github.deanalvero.peace.creator.dp
+import io.github.deanalvero.peace.creator.lookup
+import io.github.deanalvero.peace.creator.namedInt
+import io.github.deanalvero.peace.creator.peaceDocument
+import io.github.deanalvero.peace.creator.selectImage
+import io.github.deanalvero.peace.creator.toggle
 import kotlin.math.abs
-
-object LookoutComponents {
-    const val Photo = "peace:lookout:photo"
-    const val Picture = 1
-    const val Caption = 2
-    const val Frame = 3
-    const val Like = "peace:lookout:like"
-    const val Count = 1
-    const val Tint = 2
-}
 
 private const val viewWidth = 104
 private const val viewHeight = 44
@@ -34,65 +36,48 @@ private fun fjord(night: Boolean) = IntArray(viewWidth * viewHeight) { offset ->
     }.toInt()
 }
 
-internal fun lookout() = document("A photo and a like button drawn by the app", layout = true) {
-    val pictures = 60
-    val view = 70
-    val nextView = 71
-    val picture = 72
-    val likes = 73
-    val moreLikes = 74
-    val captions = 75
-    val caption = 76
-    val accent = 77
-    for (index in 0..1) {
-        val pixels = fjord(night = index == 1)
-        op(Rc.Bitmap, pictures + index, (3 shl 16) or viewWidth, viewHeight, pixels.size * 4, *pixels)
-    }
-    op(Rc.IntData, view, 0)
-    bind(view, 4, "view")
-    op(Rc.IntData, likes, 12)
-    bind(likes, 4, "likes")
-    op(Rc.Color, accent, amber)
-    op(Rc.IntegerExpression, nextView, 0b110, 3, 1, view, 0x10002)
-    op(Rc.IntegerExpression, picture, 0b110, 3, pictures, view, 0x10001)
-    op(Rc.IntegerExpression, moreLikes, 0b101, 3, likes, 1, 0x10001)
-    strings(captions, listOf("Aurlandsfjord at noon", "Aurlandsfjord at midnight"))
-    op(Rc.TextLookupInt, caption, captions, view)
-    val photo = text(LookoutComponents.Photo)
-    val like = text(LookoutComponents.Like)
+internal fun lookout() = peaceDocument(
+    description = "A photo and a like button drawn by the app",
+    target = Targets.Peace8WithCustomComponents(PhotoSpec, LikeSpec)
+) {
+    val photos = listOf(false, true).map { bitmap(viewWidth, viewHeight, fjord(it)) }
+    val view = namedInt("view", 0)
+    val likes = namedInt("likes", 12)
+    val picture = selectImage(view, photos)
+    val caption = lookup(view, listOf("Aurlandsfjord at noon", "Aurlandsfjord at midnight"))
+    val accent = color(Argb(amber))
+    val next = toggle(view)
+    val more = add(likes, 1)
 
-    root {
-        container(Rc.Column, vertical = 2, gap = 10, modifiers = {
-            fill()
-            height(248)
-            background(cream)
-            padding(16, 14)
-        }) {
-            op(Rc.Custom, 100, -1, photo, 3)
-            opProperty(LookoutComponents.Picture, 9, picture)
-            opProperty(LookoutComponents.Caption, 2, caption)
-            opProperty(LookoutComponents.Frame, 8, ink)
-            fill()
-            height(168)
-            click(text("Change the view")) { op(Rc.SetIntExpression, 0, view, 0, nextView) }
-            op(Rc.Content, 101)
-            end()
-            end()
-            container(Rc.Row, 6, modifiers = {
-                fill()
-                height(42)
-            }) {
-                label(text("Tap the view"), 16, 600, ink)
-                op(Rc.Custom, 102, -1, like, 2)
-                opProperty(LookoutComponents.Count, 9, likes)
-                opProperty(LookoutComponents.Tint, 7, accent)
-                width(104)
-                height(42)
-                click(text("Like this view")) { op(Rc.SetIntExpression, 0, likes, 0, moreLikes) }
-                op(Rc.Content, 103)
-                end()
-                end()
+    Column(
+        modifier = Modifier.fillMaxWidth().height(248.dp).background(cream).padding(16.dp, 14.dp),
+        gap = 10.dp
+    ) {
+        CustomComponent(
+            spec = PhotoSpec,
+            key = 100,
+            modifier = Modifier.fillMaxWidth().height(168.dp)
+                .semantics { contentDescription("Change the view") }
+                .onClick { setInt(view, next) },
+            properties = {
+                input(PhotoSpec.Picture, picture)
+                input(PhotoSpec.Caption, caption)
+                input(PhotoSpec.Frame, Argb(ink))
             }
+        )
+        Row(modifier = Modifier.fillMaxWidth().height(42.dp), horizontal = 6) {
+            Text("Tap the view", 16, 600, ink)
+            CustomComponent(
+                spec = LikeSpec,
+                key = 102,
+                modifier = Modifier.width(104.dp).height(42.dp)
+                    .semantics { contentDescription("Like this view") }
+                    .onClick { setInt(likes, more) },
+                properties = {
+                    input(LikeSpec.Count, likes)
+                    input(LikeSpec.Tint, accent)
+                }
+            )
         }
     }
 }

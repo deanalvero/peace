@@ -63,7 +63,7 @@ internal fun AnalyticsScreen(model: AnalyticsModel, pick: (multiple: Boolean) ->
     val tool = model.tool
     val selected = model.selected
     Column(Modifier.fillMaxSize()) {
-        AnalyticsBar(selected?.title ?: tool?.title ?: "Peace analytics", back)
+        AnalyticsBar(selected?.title ?: tool?.title ?: SessionAnalyticsTitle, back)
         when {
             tool == null -> AnalyticsPage { ToolChooser(model::choose) }
             selected != null -> key(selected) { ReplayPane(selected) }

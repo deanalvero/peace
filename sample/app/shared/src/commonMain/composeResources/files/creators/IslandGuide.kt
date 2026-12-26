@@ -1,10 +1,28 @@
 package io.github.deanalvero.peace.demoapp
 
-import io.github.deanalvero.peace.components.PeaceComponents as Ui
+import io.github.deanalvero.peace.components.creator.Destination
+import io.github.deanalvero.peace.components.creator.NavController
+import io.github.deanalvero.peace.components.creator.NavHost
+import io.github.deanalvero.peace.components.creator.NavigationSuiteScaffold
+import io.github.deanalvero.peace.components.creator.Peace8WithComponentsV1
+import io.github.deanalvero.peace.components.creator.Scaffold
+import io.github.deanalvero.peace.components.creator.TopAppBar
+import io.github.deanalvero.peace.creator.Modifier
+import io.github.deanalvero.peace.creator.PeaceScope
+import io.github.deanalvero.peace.creator.Targets
+import io.github.deanalvero.peace.creator.dp
+import io.github.deanalvero.peace.creator.namedText
+import io.github.deanalvero.peace.creator.peaceDocument
 
-internal fun islandGuide() = document("Island field guide", layout = true, width = 720, height = 512) {
-    navigation("walks") {
-        component(Ui.NavigationSuiteScaffold, modifiers = { screen() }) {
+internal fun islandGuide() = peaceDocument(
+    description = "Island field guide",
+    target = Targets.Peace8WithComponentsV1,
+    width = 720,
+    height = 512
+) {
+    val route = namedText("route", "walks")
+    NavController("walks", route) {
+        NavigationSuiteScaffold {
             tab("walks", "Walks") {
                 line(2, 19, 12, 4)
                 line(12, 4, 22, 19)
@@ -25,40 +43,33 @@ internal fun islandGuide() = document("Island field guide", layout = true, width
                 line(21, 12, 17, 19)
                 line(7, 19, 17, 19)
             }
-            component(Ui.Scaffold) {
-                component(Ui.TopAppBar)
-                component(Ui.NavHost, modifiers = { screen() })
-            }
+            Scaffold(topBar = { TopAppBar() }) { NavHost() }
         }
-        destination("walks", "Island walks") {
+        Destination("walks", "Island walks") {
             guidePage("01", "Beacon trail", "4.8 km round trip", "Follow the blue markers", mint)
         }
-        destination("water", "Swimming spots") {
+        Destination("water", "Swimming spots") {
             guidePage("02", "Shell beach", "12 min from the pier", "Lifeguard on duty until 17:00", 0xffc1d7fc.toInt())
         }
-        destination("ferries", "Return crossings") {
+        Destination("ferries", "Return crossings") {
             guidePage("03", "West quay", "16:10   /   17:30   /   19:00", "Board at gate 2", amber)
         }
     }
 }
 
-private fun Creator.guidePage(number: String, name: String, detail: String, note: String, tint: Int) {
-    container(Rc.Column, horizontal = 1, vertical = 4, gap = 14, modifiers = {
-        page(tint)
-        padding(22, 32)
-    }) {
-        label(text("ISLAND NOTES   /   $number"), 13, 700, ink, 3)
-        label(text(name), 32, 800, ink)
-        container(Rc.Column, horizontal = 1, gap = 10, modifiers = {
-            fill()
-            corners(16)
-            background(cream)
-            padding(18, 22)
-        }) {
-            label(text(detail), 18, 700, ink)
-            label(text(note), 15, 500, ink)
+private fun PeaceScope.guidePage(number: String, name: String, detail: String, note: String, tint: Int) {
+    Column(Modifier.page(tint).padding(22.dp, 32.dp), horizontal = 1, vertical = 4, gap = 14.dp) {
+        Text("ISLAND NOTES   /   $number", 13, 700, ink, 3)
+        Text(name, 32, 800, ink)
+        Column(
+            Modifier.fillMaxWidth().corners(16.dp).background(cream).padding(18.dp, 22.dp),
+            horizontal = 1,
+            gap = 10.dp
+        ) {
+            Text(detail, 18, 700, ink)
+            Text(note, 15, 500, ink)
         }
-        drawing(248, 94) {
+        Canvas(248.dp, 94.dp) {
             color(0xfff5f1de)
             circle(190, 30, 24)
             color(0xff598b7e)

@@ -11,6 +11,7 @@ application {
 
 dependencies {
     api(project(":sample:core"))
+    implementation(project(":peace-components-creator"))
     implementation(libs.logback)
     implementation(libs.ktor.serverCore)
     implementation(libs.ktor.serverNetty)

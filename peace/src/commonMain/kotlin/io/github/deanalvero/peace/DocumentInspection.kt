@@ -101,7 +101,7 @@ public fun CoreDocument.Companion.preflight(
     CompatibilityReport(null, emptySet(), listOf(PlayerDiagnostic(DiagnosticKind.Decode, error.message.orEmpty(), error.offset)))
 }
 
-public const val MaxDocumentBytes: Int = 4 * 1024 * 1024
+public const val MaxDocumentBytes: Int = io.github.deanalvero.peace.core.Protocol.MaxBytes
 
 public fun CoreDocument.Companion.read(readBytes: (ByteArray, Int, Int) -> Int): CoreDocument =
     decode(readDocumentBytes(readBytes))

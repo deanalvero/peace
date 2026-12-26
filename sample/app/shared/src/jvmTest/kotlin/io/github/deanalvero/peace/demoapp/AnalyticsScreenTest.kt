@@ -26,7 +26,8 @@ class AnalyticsScreenTest {
 
     private fun GalleryStage.openAnalytics() {
         render()
-        tap("Peace analytics")
+        tap("Session analytics")
+        assertTrue("Session analytics" in nodes())
     }
 
     @Test

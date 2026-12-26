@@ -92,15 +92,15 @@ private class OfficialHost(
         core.addIdActionListener { id, _ -> action(id) }
         if (integration == Integration.Sound) core.setSoundEngine(this)
         if (integration == Integration.Fare) {
-            support.addDelegate("travellers") { state, parent ->
-                val limit = (state.intProps[3] ?: 6).coerceIn(1, 20)
-                val output = state.intProps[2] ?: return@addDelegate
-                val initial = parent?.getInteger(105) ?: state.intProps[1] ?: 1
+            support.addDelegate(Travellers.config) { state, parent ->
+                val limit = (state.intProps[Travellers.Limit.id] ?: 6).coerceIn(1, 20)
+                val output = state.intProps[Travellers.Changed.id] ?: return@addDelegate
+                val initial = parent?.getInteger(105) ?: state.intProps[Travellers.Count.id] ?: 1
                 var count by remember(state) { mutableIntStateOf(initial.coerceIn(1, limit)) }
                 TravellerCounter(
                     count = count,
                     limit = limit,
-                    tint = state.intProps[4]?.let { Color(it) } ?: Color.White,
+                    tint = state.intProps[Travellers.Tint.id]?.let { Color(it) } ?: Color.White,
                     onChange = { next ->
                         count = next
                         val child = (core.getComponent(80) as? RcDocLayout)?.childDocument

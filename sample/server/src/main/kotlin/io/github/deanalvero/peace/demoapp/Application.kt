@@ -13,6 +13,7 @@ fun main() {
 
 fun Application.module() {
     routing {
+        ticketOfficeRoute()
         get("/") {
             call.respondText(sayHello("Ktor"))
         }

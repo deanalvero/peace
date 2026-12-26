@@ -1,16 +1,18 @@
 package io.github.deanalvero.peace.demoapp
 
-internal fun iconButtonDemo() = document("Bookmark a journey", layout = true) {
+import io.github.deanalvero.peace.creator.peaceLayoutDocument
+
+internal fun iconButtonDemo() = peaceLayoutDocument("Bookmark a journey") {
     val saved = choice("saved", listOf("Save journey", "Journey saved"))
     panel {
-        container(Rc.Box, modifiers = {
+        Box(modifiers = {
             width(60)
             height(60)
             surface(ink, 30)
-            op(Rc.Ripple)
+            ripple()
             click(text("Bookmark"), state = saved.description) { advance(saved) }
         }) {
-            container(Rc.State, state = saved.id) {
+            StateLayout(state = saved.id) {
                 for (selected in listOf(false, true)) {
                     strokeIcon(color = if (selected) amber else paperWhite) {
                         line(5, 3, 19, 3)
@@ -28,6 +30,6 @@ internal fun iconButtonDemo() = document("Bookmark a journey", layout = true) {
                 }
             }
         }
-        label(saved.description, 18, 600, ink)
+        Text(saved.description, 18, 600, ink)
     }
 }

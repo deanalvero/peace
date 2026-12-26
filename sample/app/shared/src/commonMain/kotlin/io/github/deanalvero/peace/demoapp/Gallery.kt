@@ -202,11 +202,13 @@ internal enum class Sample(
     )
 }
 
+internal const val SessionAnalyticsTitle = "Session analytics"
+
 internal enum class GallerySection(val title: String, val description: String) {
-    Remote("Remote Compose components", "Try controls built entirely with Remote Compose operations."),
-    Components("Custom components", "Try individual controls built with Compose plugins."),
-    Peace("Peace examples", "Explore drawing, layouts and gestures with the base player."),
-    Apps("Full-screen apps", "Explore navigation and adaptive layouts with these app examples");
+    Remote("Basic components", "Explore UI controls built entirely with Remote Compose operations."),
+    Components("Custom components", "Explore native Compose components integrated through Peace plugins."),
+    Peace("Feature showcase", "Explore drawing, animations, gestures, expressions and 3D graphics."),
+    Apps("Full-screen apps", "Experience navigation, adaptive layouts and interactive app flows.");
 
     val samples by lazy { Sample.entries.filter { it.section == this } }
 }

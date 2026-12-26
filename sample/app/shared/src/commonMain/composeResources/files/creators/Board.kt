@@ -1,9 +1,12 @@
 package io.github.deanalvero.peace.demoapp
 
-internal fun board() = document("A departure board populated from a data map") {
+import io.github.deanalvero.peace.core.Op
+import io.github.deanalvero.peace.creator.peaceCanvasDocument
+
+internal fun board() = peaceCanvasDocument("A departure board populated from a data map") {
     paper(0xff152a35)
     val stops = linkedMapOf("09:05" to text("Voss"), "09:35" to text("Myrdal"), "10:10" to text("Finse"))
-    op(Rc.DataMap, 60, stops.size)
+    op(Op.DataMap, 60, stops.size)
     stops.forEach { (time, station) ->
         data(time.encodeToByteArray())
         byte(0)
@@ -15,7 +18,7 @@ internal fun board() = document("A departure board populated from a data map") {
     stops.keys.forEachIndexed { index, departure ->
         val id = 70 + index
         val time = text(departure)
-        op(Rc.MapLookup, id, 60, time)
+        op(Op.MapLookup, id, 60, time)
         val y = 91 + index * 58
         color(0xff36505c)
         rect(24, y - 35, 319, y - 34)

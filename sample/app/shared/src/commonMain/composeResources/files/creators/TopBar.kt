@@ -1,30 +1,33 @@
 package io.github.deanalvero.peace.demoapp
 
-import io.github.deanalvero.peace.components.PeaceComponents as Ui
+import io.github.deanalvero.peace.components.creator.Peace8WithComponentsV1
+import io.github.deanalvero.peace.components.creator.TopAppBar
+import io.github.deanalvero.peace.creator.Modifier
+import io.github.deanalvero.peace.creator.Targets
+import io.github.deanalvero.peace.creator.dp
+import io.github.deanalvero.peace.creator.lookup
+import io.github.deanalvero.peace.creator.namedInt
+import io.github.deanalvero.peace.creator.peaceDocument
+import io.github.deanalvero.peace.creator.toggle
 
-internal fun topBar() = document("Save a rail route", layout = true, height = 64) {
-    val saved = 60
-    val toggle = 61
-    op(Rc.IntData, saved, 0)
-    bind(saved, 4, "saved")
-    op(Rc.IntegerExpression, toggle, 0b110, 3, 1, saved, 0x10002)
-    strings(62, listOf("Bergen line", "Saved route"))
-    strings(63, listOf("Save", "Remove"))
-    op(Rc.TextLookupInt, 64, 62, saved)
-    op(Rc.TextLookupInt, 65, 63, saved)
-    root {
-        component(Ui.TopAppBar) {
-            component(Ui.TitleSlot) { label(64, 21, 700, ink) }
-            component(Ui.Actions) {
-                container(Rc.Box, modifiers = {
-                    width(96)
-                    height(48)
-                    corners(24)
-                    background(mint)
-                    op(Rc.Ripple)
-                    click(65) { op(Rc.SetIntExpression, 0, saved, 0, toggle) }
-                }) { label(65, 15, 600, ink) }
+internal fun topBar() = peaceDocument(
+    description = "Save a rail route",
+    target = Targets.Peace8WithComponentsV1,
+    height = 64
+) {
+    val saved = namedInt("saved", 0)
+    val next = toggle(saved)
+    val title = lookup(saved, listOf("Bergen line", "Saved route"))
+    val action = lookup(saved, listOf("Save", "Remove"))
+    TopAppBar(
+        titleSlot = { Text(title, 21, 700, ink) },
+        actions = {
+            Box(
+                modifier = Modifier.width(96.dp).height(48.dp).corners(24.dp).background(mint)
+                    .ripple().semantics { contentDescription(action) }.onClick { setInt(saved, next) }
+            ) {
+                Text(action, 15, 600, ink)
             }
         }
-    }
+    )
 }

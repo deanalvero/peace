@@ -1,32 +1,25 @@
 package io.github.deanalvero.peace.demoapp
 
-import io.github.deanalvero.peace.RemotePlayerState
+import io.github.deanalvero.peace.core.Op
+import io.github.deanalvero.peace.creator.f
+import io.github.deanalvero.peace.creator.math
+import io.github.deanalvero.peace.creator.peaceCanvasDocument
+import io.github.deanalvero.peace.creator.ref
 
-internal fun RemotePlayerState.toggleClock() {
-    val button = stringState("button")
-    if (button.value == "Pause") {
-        updateTime(clock.now())
-        button.value = "Resume"
-    } else {
-        resumeClock()
-        button.value = "Pause"
-    }
-}
-
-internal fun stationClock() = document("Analogue and digital station clock using local device time") {
+internal fun stationClock() = peaceCanvasDocument("Analogue and digital station clock using local device time") {
     val hours = 4
     val minutes = 60
     val seconds = 61
     expression(minutes, ref(3), 60.f, math(5))
     expression(seconds, ref(2), 60.f, math(5))
     for ((index, id) in listOf(hours, minutes, seconds).withIndex()) {
-        op(Rc.TextFromFloat, 62 + index, ref(id), 2 shl 16, 13)
+        op(Op.TextFromFloat, 62 + index, ref(id), 2 shl 16, 13)
     }
     val colon = text(":")
-    op(Rc.TextMerge, 65, 62, colon)
-    op(Rc.TextMerge, 66, 65, 63)
-    op(Rc.TextMerge, 67, 66, colon)
-    op(Rc.TextMerge, 68, 67, 64)
+    op(Op.TextMerge, 65, 62, colon)
+    op(Op.TextMerge, 66, 65, 63)
+    op(Op.TextMerge, 67, 66, colon)
+    op(Op.TextMerge, 68, 67, 64)
     bind(68, 0, "time")
     expression(70, ref(hours), 30.f, math(3), ref(minutes), 0.5f.f, math(3), math(1))
     expression(71, ref(2), 10.f, math(4))
@@ -37,18 +30,18 @@ internal fun stationClock() = document("Analogue and digital station clock using
     circle(102, 124, 85)
     color(0xff153d39)
     repeat(60) { mark ->
-        op(Rc.Save)
-        op(Rc.Rotate, (mark * 6).f, 102.f, 124.f)
+        op(Op.Save)
+        op(Op.Rotate, (mark * 6).f, 102.f, 124.f)
         if (mark % 5 == 0) rect(100, 46, 104, 57) else rect(101, 46, 103, 50)
-        op(Rc.Restore)
+        op(Op.Restore)
     }
     fun hand(angle: Int, length: Int, width: Int) {
-        op(Rc.Save)
-        op(Rc.Rotate, ref(angle), 102.f, 124.f)
+        op(Op.Save)
+        op(Op.Rotate, ref(angle), 102.f, 124.f)
         stroke(width)
         line(102, 131, 102, 124 - length)
         solid()
-        op(Rc.Restore)
+        op(Op.Restore)
     }
     hand(70, 39, 7)
     hand(71, 55, 5)

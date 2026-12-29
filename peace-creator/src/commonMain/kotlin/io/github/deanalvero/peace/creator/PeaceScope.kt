@@ -125,8 +125,10 @@ public class PeaceScope internal constructor(
         color: Int = 0xff000000.toInt(),
         family: Int = 1,
         modifier: Modifier = Modifier,
-        key: Int? = null
-    ) = textNode(plan.literal(value), size, weight, color, family, modifier, key)
+        key: Int? = null,
+        maxLines: Int = 1,
+        scaleWithFont: Boolean = false
+    ) = textNode(plan.literal(value), size, weight, color, family, modifier, key, maxLines, scaleWithFont)
 
     fun Text(
         value: TextRef,
@@ -135,21 +137,58 @@ public class PeaceScope internal constructor(
         color: Int = 0xff000000.toInt(),
         family: Int = 1,
         modifier: Modifier = Modifier,
-        key: Int? = null
-    ) = textNode(plan.use(value), size, weight, color, family, modifier, key)
+        key: Int? = null,
+        maxLines: Int = 1,
+        scaleWithFont: Boolean = false
+    ) = textNode(plan.use(value), size, weight, color, family, modifier, key, maxLines, scaleWithFont)
 
-    private fun textNode(id: Id, size: Int, weight: Int, color: Int, family: Int, modifier: Modifier, key: Int?) {
-        require(size > 0 && weight in 1..1000)
+    private fun textNode(
+        id: Id, size: Int, weight: Int, color: Int, family: Int, modifier: Modifier,
+        key: Int?, maxLines: Int, scaleWithFont: Boolean
+    ) {
+        require(size > 0 && weight in 1..1000 && maxLines > 0)
+        val scaled = if (scaleWithFont) plan.scaledTextSize(size) else null
         node(Op.Text, modifier, key, content = null) {
             word(id.value)
             word(color)
-            word(size.f)
+            word(if (scaled == null) size.f else ref(scaled.value))
             word(0)
             word(weight.f)
             word(family)
             word(1)
             word(3)
-            word(1)
+            word(maxLines)
+        }
+    }
+
+    fun TextInput(
+        value: MutableTextRef,
+        hint: String,
+        maxLength: Int,
+        modifier: Modifier = Modifier,
+        options: TextInputOptions = TextInputOptions(),
+        key: Int? = null
+    ) {
+        val binding = plan.use(value)
+        val placeholder = plan.literal(hint)
+        node(Op.TextInput, modifier, key, content = null) {
+            word(binding.value)
+            inputFields(placeholder.value, maxLength, options)
+        }
+    }
+
+    fun Image(
+        image: ImageRef,
+        modifier: Modifier = Modifier,
+        scale: Int = 4,
+        alpha: Float = 1f,
+        key: Int? = null
+    ) {
+        require(image.owner === plan.owner && scale in 0..7 && alpha in 0f..1f)
+        node(Op.Image, modifier, key, content = null) {
+            word(image.slot.value)
+            word(scale)
+            word(alpha.f)
         }
     }
 

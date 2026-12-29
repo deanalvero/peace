@@ -32,9 +32,14 @@ internal class ComponentPositions(val onChanged: () -> Unit = {}) {
 
     fun hit(root: LayoutCoordinates, point: Offset): ComponentHit? {
         val hits = nodes.filter { it.contains(root, point) }
-        val node = hits.filter { it.component.responds }.maxWithOrNull(TopMost)
-            ?: hits.maxWithOrNull(TopMost)
-            ?: return null
+        val top = hits.maxWithOrNull(TopMost) ?: return null
+        val node = hits.filter { candidate ->
+            val component = candidate.component
+            val front = top.component
+            val ancestor = front.key.path.startsWith(component.key.path + "/") &&
+                front.key.scope == component.key.scope
+            component.responds && (candidate === top || ancestor || component.order == front.order)
+        }.maxWithOrNull(TopMost) ?: top
         val coordinates = node.coordinates ?: return null
         val local = coordinates.localPositionOf(root, point)
         return ComponentHit(
@@ -46,7 +51,10 @@ internal class ComponentPositions(val onChanged: () -> Unit = {}) {
 
     private fun TrackedNode.contains(root: LayoutCoordinates, point: Offset): Boolean {
         val coordinates = coordinates?.takeIf { isPlaced } ?: return false
-        return root.localBoundingBoxOf(coordinates).contains(point)
+        if (!root.localBoundingBoxOf(coordinates).contains(point)) return false
+        val local = coordinates.localPositionOf(root, point)
+        return local.x >= 0f && local.y >= 0f &&
+            local.x < coordinates.size.width && local.y < coordinates.size.height
     }
 
     private companion object {

@@ -17,7 +17,7 @@ public class ActionScope internal constructor() {
 
     fun hostAction(id: Int, metadata: String? = null) {
         actions += { plan ->
-            plan.actions += id.toString()
+            plan.numericActions += id
             val data = metadata?.let(plan::literal)
             val write: Write = {
                 if (data == null) op(Op.Host, id) else op(Op.HostMetadata, id, data.value)
@@ -29,10 +29,21 @@ public class ActionScope internal constructor() {
     fun hostAction(name: String, value: String? = null) {
         require(name.isNotBlank())
         actions += { plan ->
-            plan.actions += name
+            plan.namedActions += name
             val action = plan.literal(name)
             val data = value?.let(plan::literal)
             val write: Write = { op(Op.HostNamed, action.value, if (data == null) -1 else 2, data?.value ?: 0) }
+            write
+        }
+    }
+
+    fun hostAction(name: String, value: TextRef) {
+        require(name.isNotBlank())
+        actions += { plan ->
+            plan.namedActions += name
+            val action = plan.literal(name)
+            val source = plan.use(value)
+            val write: Write = { op(Op.HostNamed, action.value, 2, source.value) }
             write
         }
     }

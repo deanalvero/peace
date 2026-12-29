@@ -3,6 +3,7 @@ package io.github.deanalvero.peace.internal
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -15,10 +16,10 @@ import androidx.compose.ui.unit.dp
 import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.DiagnosticKind
 import io.github.deanalvero.peace.RcResolver
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.coroutines.cancellation.CancellationException
 
 internal enum class MappingMode { Forward, Reverse, Bidirectional, HostAction }
 
@@ -195,7 +196,6 @@ internal fun Renderer.Nested(node: Node, modifier: Modifier) {
                 }
                 val child = Playback(document, clock = player.clock, offset = player.offset, replay = player.replay)
                 child.setTime(player.manualTime)
-                child.session = session?.nested(node, document.scene)
                 val bindings = ChildBindings(player, child, player.scene.mappings[node.id].orEmpty())
                 bindings.initialize()
                 value = Child(child, bindings)
@@ -208,6 +208,15 @@ internal fun Renderer.Nested(node: Node, modifier: Modifier) {
         if (mounted == null) {
             Spacer(modifier)
         } else {
+            val childSession = remember(session, node, mounted) {
+                session?.takeIf { it.permits(mounted.state.document) }?.nested(node, mounted.state.scene)
+            }
+            DisposableEffect(mounted, childSession) {
+                mounted.state.session = childSession
+                onDispose {
+                    if (mounted.state.session === childSession) mounted.state.session = null
+                }
+            }
             LaunchedEffect(mounted, player) {
                 snapshotFlow { player.manualTime }.collect { mounted.state.setTime(it) }
             }
@@ -226,7 +235,7 @@ internal fun Renderer.Nested(node: Node, modifier: Modifier) {
                 input = null,
                 transition = null,
                 inheritedAnimation = null,
-                session = mounted.state.session
+                session = childSession
             )
             child.Document(modifier.childSize(mounted.state.scene.header, density.density))
         }

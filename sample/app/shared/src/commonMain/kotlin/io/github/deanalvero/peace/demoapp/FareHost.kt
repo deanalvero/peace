@@ -23,13 +23,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.deanalvero.peace.CustomContent
-import io.github.deanalvero.peace.RcResolver
+import io.github.deanalvero.peace.ReplayRcResolver
 import io.github.deanalvero.peace.customComponents
 
 internal fun resolveSampleDocument(url: String): ByteArray? =
     if (url == "sample:coach") coachDocument() else null
 
-internal val fareDocuments = RcResolver(::resolveSampleDocument)
+internal val fareDocuments = ReplayRcResolver(::resolveSampleDocument)
 
 private val travellers: CustomContent = { modifier, children ->
     val limit = (int(Travellers.Limit.id) ?: 6).coerceIn(1, 20)

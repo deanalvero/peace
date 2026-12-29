@@ -175,7 +175,10 @@ class HeatmapTest {
                 readLogFile(it.logger.sessions().toLogFile())
             }
         }
-        HeatmapStage(logs, HeatmapQuery("greeting"), height = 300).use { stage ->
+        val singleRevision = checkNotNull(logs.heatmap(HeatmapQuery("greeting")))
+        assertEquals(1, singleRevision.sessions)
+        assertEquals(1, singleRevision.excludedTaps)
+        HeatmapStage(logs, HeatmapQuery("greeting", mergeRevisions = true), height = 300).use { stage ->
             assertEquals(1, stage.hottest().size)
             assertEquals(2, stage.state.data.taps.size)
             assertEquals(0, stage.state.notShown)

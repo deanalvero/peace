@@ -2,15 +2,20 @@ package io.github.deanalvero.peace.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import io.github.deanalvero.peace.CustomComponentScope
 import io.github.deanalvero.peace.CustomComposablePlugin
 import io.github.deanalvero.peace.CustomPluginRegistry
+import io.github.deanalvero.peace.components.core.Contracts
 import io.github.deanalvero.peace.components.core.PeaceComponentIds
 
 public object PeaceComponents {
+    public val contracts: Map<String, Int> get() = Contracts.all.associate { it.config to it.version }
+
     public const val Scaffold = PeaceComponentIds.Scaffold
     public const val TopAppBar = PeaceComponentIds.TopAppBar
     public const val NavigationBar = PeaceComponentIds.NavigationBar
@@ -39,9 +44,21 @@ public object PeaceComponents {
     public const val SelectedRoute = PeaceComponentIds.SelectedRoute
 }
 
+private val defaultComponents by lazy { CustomPluginRegistry(materialPlugins()) }
+
+public fun peaceComponents(): CustomPluginRegistry = defaultComponents
+
 public fun peaceComponents(
-    controllerContent: @Composable (PeaceNavController) -> Unit = {}
+    controllerContent: @Composable (PeaceNavController) -> Unit
 ): CustomPluginRegistry = CustomPluginRegistry(materialPlugins(controllerContent))
+
+@Composable
+public fun rememberPeaceComponents(
+    controllerContent: @Composable (PeaceNavController) -> Unit = {}
+): CustomPluginRegistry {
+    val current = rememberUpdatedState(controllerContent)
+    return remember { peaceComponents { controller -> current.value.invoke(controller) } }
+}
 
 public fun materialPlugins(
     controllerContent: @Composable (PeaceNavController) -> Unit = {}
@@ -65,6 +82,7 @@ public class MaterialPlugin internal constructor(
     override val handlesClick: Boolean = false,
     private val render: @Composable MaterialNode.(Modifier) -> Unit
 ) : CustomComposablePlugin<Unit> {
+    override val compositionKey: Any get() = name
     override val probeSize = DpSize(320.dp, height.dp)
     override fun supports(component: CustomComponentScope) = true
 

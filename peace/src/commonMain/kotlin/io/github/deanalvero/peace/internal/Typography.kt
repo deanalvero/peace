@@ -21,7 +21,7 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 
 internal fun Renderer.font(id: Int, weight: Int, italic: Boolean): FontFamily {
-    (player.raw(id) as? FontFamily)?.let { return it }
+    if (id !in 0..3) (player.raw(id) as? FontFamily)?.let { return it }
     val name = when (id) {
         0 -> "default"
         1 -> "sans-serif"

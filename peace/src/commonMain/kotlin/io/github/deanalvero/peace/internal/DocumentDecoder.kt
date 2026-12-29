@@ -252,12 +252,12 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
                 Op.Process -> runProgram(program(Control.Process, depth + 1))
                 Op.Function -> {
                     val key = id()
-                    val params = List(count(int(), 64)) { id() }
+                    val params = List(count(int(), Protocol.MaxArguments)) { id() }
                     functions[key] = FunctionBody(params, program(Control.Once, depth + 1))
                 }
                 Op.Call -> {
                     val function = functions[id()] ?: fail("Undefined function")
-                    val arguments = scalars(count(int(), 64))
+                    val arguments = scalars(count(int(), Protocol.MaxArguments))
                     if (arguments.size != function.arguments.size) fail("Function argument count mismatch")
                     val rule = Control.Call(function.arguments, arguments)
                     runProgram(Program(rule, function.program.body, function.program.locals))
@@ -648,7 +648,7 @@ internal class DocumentDecoder(bytes: ByteArray, private val allowTextOnCircle: 
             }
             else -> return false
         }
-        if (defaults.size + names.size + styles.size > 10_000) fail("State limit exceeded")
+        if (defaults.size + names.size + styles.size > Protocol.MaxStateIds) fail("State limit exceeded")
         true
     }
 

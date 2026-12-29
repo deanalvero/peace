@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Offset
 import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.session.LogEntry
 import io.github.deanalvero.peace.session.LogValue
-import io.github.deanalvero.peace.session.RecorderOptions
 import io.github.deanalvero.peace.session.StateKind
 import io.github.deanalvero.peace.session.TouchPhase
 import kotlin.test.Test
@@ -95,7 +94,7 @@ class SessionRecordingTest {
 
     @Test
     fun touchMovesAreLimited() =
-        SessionStage(packingAssistant(), options = RecorderOptions(touchMovesPerSecond = 4)).use { stage ->
+        SessionStage(packingAssistant(), options = publicFixtureOptions.copy(touchMovesPerSecond = 4)).use { stage ->
             stage.settle()
             stage.drag(Offset(170f, 480f), Offset(170f, 240f), steps = 40)
             val moves = stage.entries.count { it is LogEntry.Touch && it.phase == TouchPhase.Move }

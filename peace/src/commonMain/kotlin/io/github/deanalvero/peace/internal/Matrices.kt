@@ -77,8 +77,9 @@ internal fun Wire.matrix(expression: Boolean): Formula {
                 9 -> translation(arg(0), arg(1), arg(2))
                 in 10..14 -> {
                     val axes = if (code <= 12) (code - 10)..(code - 10) else 0 until sizes[code]
-                    for ((j, axis) in axes.withIndex()) stack.last()[axis * 5] *= arg(j)
-                    continue
+                    identity().apply {
+                        for ((j, axis) in axes.withIndex()) this[axis * 5] = arg(j)
+                    }
                 }
                 15 -> stack.removeAt(stack.lastIndex)
                 16 -> product(

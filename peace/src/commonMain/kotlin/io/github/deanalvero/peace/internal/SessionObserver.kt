@@ -115,6 +115,7 @@ private data class SessionObserverElement(
     override fun create() = SessionObserverNode(recording, dark)
 
     override fun update(node: SessionObserverNode) {
+        if (node.recording !== recording) node.onCancelPointerInput()
         node.recording = recording
         node.dark = dark
         node.report()

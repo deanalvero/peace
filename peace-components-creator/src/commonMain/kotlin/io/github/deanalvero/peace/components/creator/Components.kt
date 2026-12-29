@@ -102,7 +102,15 @@ public fun PeaceScope.NavigationItem(
     label: String,
     modifier: Modifier = Modifier,
     icon: PeaceScope.() -> Unit = {}
-) = CustomComponent(Spec.Item, modifier, properties = {
+) = NavigationItem(route, label, null, modifier, icon)
+
+public fun PeaceScope.NavigationItem(
+    route: String,
+    label: String,
+    key: Int?,
+    modifier: Modifier = Modifier,
+    icon: PeaceScope.() -> Unit = {}
+) = CustomComponent(Spec.Item, modifier, key, properties = {
     input(Spec.Item.route, route)
     input(Spec.Item.label, label)
 }, content = icon)

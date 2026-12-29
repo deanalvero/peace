@@ -110,7 +110,7 @@ internal fun Renderer.attributes(
             is Attribute.ZIndex -> result.zIndex(player.number(item.z))
             is Attribute.Visibility, is Attribute.AlignBy, is Attribute.Drag,
             is PropertyOp, is Attribute.Touch, is Attribute.Animation, is Attribute.Priority -> result
-            is Attribute.Marquee -> if (probe || item.velocity == 0f) result else result.basicMarquee(
+            is Attribute.Marquee -> if (probe || reduceMotion || item.velocity == 0f) result else result.basicMarquee(
                 iterations = item.iterations,
                 animationMode = if (item.focused) MarqueeAnimationMode.WhileFocused else MarqueeAnimationMode.Immediately,
                 repeatDelayMillis = item.repeat,

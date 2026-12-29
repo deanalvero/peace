@@ -67,6 +67,12 @@ private fun StringBuilder.record(record: LogRecord) {
             field("responds", entry.responds)
             if (entry.longPress) field("long", true)
         }
+        is LogEntry.Action -> {
+            field("type", "action")
+            field("correlation", entry.correlation)
+            field("name", entry.name)
+            field("phase", entry.phase.name.lowercase())
+        }
         is LogEntry.Resized -> {
             field("type", "resized")
             environment(entry.environment)

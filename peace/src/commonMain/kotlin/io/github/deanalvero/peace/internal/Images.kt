@@ -17,8 +17,13 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import io.github.deanalvero.peace.DiagnosticKind
+import io.github.deanalvero.peace.core.Protocol
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.coroutines.coroutineContext
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 
 internal fun Wire.imageSource(): ImageSource {
     val packedWidth = int()
@@ -28,7 +33,7 @@ internal fun Wire.imageSource(): ImageSource {
     val encoding = packedHeight ushr 16
     val reference = encoding == 1 || encoding == 2
     if (!(reference && width == 0 && height == 0) &&
-        (width !in 1..4096 || height !in 1..4096 || width * height > 8_388_608)
+        !Protocol.validBitmap(width, height)
     ) fail("Invalid bitmap dimensions")
     if (reference) return ImageSource(width, height, url = text(10_000), file = encoding == 2)
     val type = packedWidth ushr 16
@@ -65,12 +70,13 @@ internal fun ImageSource.pixel(index: Int): Int {
     return argb
 }
 
-private fun ImageSource.rawBitmap(width: Int, height: Int): ImageBitmap {
+private suspend fun ImageSource.rawBitmap(width: Int, height: Int): ImageBitmap {
     val bitmap = ImageBitmap(width, height)
     if (rawType == -1) return bitmap
     val canvas = Canvas(bitmap)
     val paint = Paint().apply { isAntiAlias = false }
     for (y in 0 until height) {
+        if (y % 32 == 0) coroutineContext.ensureActive()
         var x = 0
         while (x < width) {
             val from = x
@@ -101,12 +107,18 @@ internal fun Renderer.Images() {
                         source.rawType != 0 -> {
                             val width = size?.width ?: source.width
                             val height = size?.height ?: source.height
-                            if (player.reserveImage(id, width, height)) source.rawBitmap(width, height) else null
+                            when {
+                                !player.reserveImage(id, width, height) -> null
+                                width * height <= 16_384 -> source.rawBitmap(width, height)
+                                else -> withContext(Dispatchers.Default) { source.rawBitmap(width, height) }
+                            }
                         }
                         source.url != null && source.file -> bitmapLoader?.loadFile(source.url)
                         source.url != null -> bitmapLoader?.loadBitmap(source.url)
                         else -> source.bytes?.let { bytes ->
-                            bitmapLoader?.decodeBitmap(bytes.copyOf()) ?: bytes.decodeToImageBitmap()
+                            bitmapLoader?.decodeBitmap(bytes.copyOf()) ?: withContext(Dispatchers.Default) {
+                                bytes.decodeToImageBitmap()
+                            }
                         }
                     }
                 } catch (cancelled: CancellationException) {

@@ -8,8 +8,17 @@ internal class JsonObject(val line: Int, private val fields: Map<String, Any?>) 
     fun text(name: String): String = textOrNull(name) ?: missing(name)
     fun textOrNull(name: String): String? = fields[name] as? String
     fun long(name: String): Long = longOrNull(name) ?: missing(name)
-    fun longOrNull(name: String): Long? = (fields[name] as? Number)?.toLong()
-    fun int(name: String): Int = long(name).toInt()
+    fun longOrNull(name: String): Long? = when (val value = fields[name]) {
+        null -> null
+        is Long -> value
+        else -> missing(name)
+    }
+    fun intOrNull(name: String): Int? {
+        val value = longOrNull(name) ?: return null
+        if (value !in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong()) missing(name)
+        return value.toInt()
+    }
+    fun int(name: String): Int = intOrNull(name) ?: missing(name)
     fun flag(name: String): Boolean = fields[name] == true
     fun child(name: String): JsonObject = fields[name] as? JsonObject ?: missing(name)
     fun list(name: String): List<Any?> = fields[name] as? List<*> ?: missing(name)
@@ -28,6 +37,7 @@ internal class JsonObject(val line: Int, private val fields: Map<String, Any?>) 
 
 internal class JsonParser(private val source: String) {
     private var index = 0
+    private var remaining = 1_000_000
     private var line = 1
 
     fun parse(): Any? {
@@ -38,7 +48,7 @@ internal class JsonParser(private val source: String) {
     }
 
     private fun value(depth: Int): Any? {
-        if (depth > MaxDepth) fail()
+        if (depth > MaxDepth || --remaining < 0) fail()
         skipSpace()
         return when (peek()) {
             '{' -> objectValue(depth)
@@ -59,6 +69,7 @@ internal class JsonParser(private val source: String) {
             val name = text()
             skipSpace()
             expect(':')
+            if (name in fields) fail()
             fields[name] = value(depth + 1)
         }
         return JsonObject(start, fields)

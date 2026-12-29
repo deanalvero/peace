@@ -37,8 +37,11 @@ public class CreatedDocument internal constructor(
     val profile: Int,
     val operationCount: Int,
     val requiredComponents: Map<String, Int>,
-    val actions: Set<String>
-)
+    val numericActions: Set<Int>,
+    val namedActions: Set<String>
+) {
+    val actions: Set<String> = namedActions + numericActions.map { it.toString() }
+}
 
 internal fun writer(
     target: Target,
@@ -47,7 +50,9 @@ internal fun writer(
     description: String,
     layout: Boolean
 ): OperationScope {
-    require(width > 0 && height > 0) { "Expected positive document dimensions" }
+    require(width in 1..Protocol.MaxDimension && height in 1..Protocol.MaxDimension) {
+        "Invalid document dimensions"
+    }
     return OperationScope(target, width, height).apply {
         op(Op.Header, Protocol.HeaderMagic, target.api - 6, 0, 4)
         property(5, width)
@@ -100,6 +105,6 @@ public fun createPeaceDocument(
     output.root { root.emit(this) }
     return CreatedDocument(
         output.finish(true), target.api, target.profile, output.operations,
-        plan.required.toMap(), plan.actions.toSet()
+        plan.required.toMap(), plan.numericActions.toSet(), plan.namedActions.toSet()
     )
 }

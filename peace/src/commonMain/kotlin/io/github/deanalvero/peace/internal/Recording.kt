@@ -3,10 +3,13 @@ package io.github.deanalvero.peace.internal
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import io.github.deanalvero.peace.CoreDocument
+import io.github.deanalvero.peace.session.ActionPhase
 import io.github.deanalvero.peace.session.FloatItem
 import io.github.deanalvero.peace.session.LogEntry
 import io.github.deanalvero.peace.session.LogValue
 import io.github.deanalvero.peace.session.PlayerEnvironment
+import io.github.deanalvero.peace.session.RecordedAction
 import io.github.deanalvero.peace.session.SessionRecorder
 import io.github.deanalvero.peace.session.StateKind
 import io.github.deanalvero.peace.session.StateTarget
@@ -17,17 +20,24 @@ internal class Recording(
     private val player: Playback,
     private val screen: String?
 ) : PlayerSession {
+    override fun allowsDocument(document: CoreDocument): Boolean = recorder.options.allowDocument(document)
+    val permitted = allowsDocument(player.document)
     override val positions = ComponentPositions()
     val root = SessionScope(this, "", player.scene.components)
     val touchMoveInterval: Long = 1000L / recorder.options.touchMovesPerSecond
     private val values = linkedMapOf<StateTarget, LogValue>()
     private val secrets = mutableMapOf<StateTarget, String>()
-    private val payloadHash by lazy { Fingerprint().add(player.document.source).toString() }
+    private val payload by lazy {
+        val document = player.document
+        val hash = Fingerprint().add(document.source).toString()
+        LogEntry.Payload(hash, document.scene.components.structure, document.source, document.allowTextOnCircle)
+    }
     private var view = -1
     private var environment: PlayerEnvironment? = null
     private var started = false
 
     fun start() {
+        if (!permitted || started) return
         view = recorder.nextView()
         player.session = root
         started = true
@@ -41,6 +51,11 @@ internal class Recording(
     }
 
     fun resize(environment: PlayerEnvironment) {
+        if (!environment.isRenderable) {
+            if (this.environment != null) log(LogEntry.Closed)
+            this.environment = null
+            return
+        }
         val previous = this.environment
         if (previous == environment) return
         this.environment = environment
@@ -52,6 +67,17 @@ internal class Recording(
         if (started && environment != null) recorder.log(view, entry)
     }
 
+    override fun beginAction(name: String): RecordedAction? {
+        if (!started || environment == null || name.isBlank() || name.length > 128) return null
+        if (!recorder.options.allowAction(name)) return null
+        val correlation = recorder.nextAction()
+        val revision = player.revision
+        log(LogEntry.Action(correlation, name, ActionPhase.Dispatched))
+        return RecordedAction { phase ->
+            if (player.revision == revision) log(LogEntry.Action(correlation, name, phase))
+        }
+    }
+
     override fun observe(dark: Boolean): Modifier = Modifier.observeSession(this, dark)
 
     override fun attach(player: Playback, scope: SessionScope) {
@@ -59,14 +85,19 @@ internal class Recording(
     }
 
     override fun changed(target: StateTarget, value: Any?, input: InputOptions?) {
-        val next = mask(target, value, input).toLogValue()
+        if (!permitted) return
+        if (!recorder.options.maskText && input?.sensitive == true) {
+            if (value is String && value.isNotEmpty()) secrets[target] = value else secrets.remove(target)
+        }
+        if (!recorder.options.allowState(target)) return
+        val next = mask(value, input?.sensitive == true).toLogValue()
         if (next == (values[target] ?: target.kind.initial)) return
         values[target] = next
         log(LogEntry.State(target, next))
     }
 
     override fun restarted() {
-        values.keys.removeAll { it.kind != StateKind.Scroll && it.kind != StateKind.Plugin }
+        values.clear()
         secrets.clear()
         environment?.let(::open)
     }
@@ -78,12 +109,12 @@ internal class Recording(
     }
 
     private fun open(environment: PlayerEnvironment) {
-        val document = player.document
+        if (!started || !permitted) return
         val now = player.clock.now()
-        log(LogEntry.Payload(payloadHash, document.scene.components.structure, document.source, document.allowTextOnCircle))
+        log(payload)
         log(
             LogEntry.Opened(
-                payload = payloadHash,
+                payload = payload.hash,
                 screen = screen,
                 environment = environment,
                 clockMillis = now.toEpochMilliseconds(),
@@ -94,11 +125,12 @@ internal class Recording(
         for ((target, value) in values) if (value != target.kind.initial) log(LogEntry.State(target, value))
     }
 
-    private fun mask(target: StateTarget, value: Any?, input: InputOptions?): Any? {
+    private fun mask(value: Any?, sensitive: Boolean): Any? {
+        if (value is List<*>) return value.map { item -> mask(item.toString(), sensitive) }
         val text = value as? String ?: return value
-        val sensitive = input != null && (input.sensitive || recorder.options.maskText)
-        if (sensitive) secrets[target] = text
-        val hidden = sensitive || secrets.values.any { it.isNotEmpty() && (it == text || it.length >= 3 && it in text) }
+        val hidden = recorder.options.maskText || sensitive || secrets.values.any {
+            it == text || it.length >= 3 && it in text
+        }
         return if (hidden) "•".repeat(text.length) else text
     }
 }

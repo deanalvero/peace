@@ -11,6 +11,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -36,7 +37,7 @@ import io.github.deanalvero.peace.session.SessionLog
 internal fun HeatmapPane(sessions: List<SessionLog>) {
     val screens = remember(sessions) { sessions.heatmapScreens() }
     var screenIndex by rememberSaveable(sessions) { mutableIntStateOf(0) }
-    val screen = screens[screenIndex]
+    val screen = screens.getOrNull(screenIndex) ?: screens.firstOrNull() ?: return
     var route by rememberSaveable(sessions, screenIndex) { mutableStateOf(screen.routes.firstOrNull()) }
     var onlyUnanswered by rememberSaveable { mutableStateOf(false) }
     var mergeRows by rememberSaveable { mutableStateOf(false) }
@@ -64,12 +65,13 @@ internal fun HeatmapPane(sessions: List<SessionLog>) {
             }
         }
         ChipRow {
-            Chip("No response", onlyUnanswered) { onlyUnanswered = !onlyUnanswered }
+            Chip("No detected handler", onlyUnanswered) { onlyUnanswered = !onlyUnanswered }
             Chip("Merge rows", mergeRows) { mergeRows = !mergeRows }
             Chip("Show text", showText) { showText = !showText }
         }
         if (data != null) {
-            val heatmap = rememberHeatmapState(data).also { it.showText = showText }
+            val heatmap = rememberHeatmapState(data)
+            SideEffect { heatmap.showText = showText }
             Text(heatmap.summary, color = secondary, textAlign = TextAlign.Center)
             Heatmap(
                 heatmap,
@@ -86,7 +88,8 @@ private val HeatmapState.summary: String
     get() = listOfNotNull(
         counted(data.sessions, "session"),
         counted(data.taps.size, "tap"),
-        data.notResponding.takeIf { it > 0 }?.let { "$it with no response" },
+        data.notResponding.takeIf { it > 0 }?.let { "$it without a detected handler" },
+        data.excludedTaps.takeIf { it > 0 }?.let { "$it in other layouts" },
         notShown.takeIf { it > 0 }?.let { "$it not shown" }
     ).joinToString("   /   ")
 

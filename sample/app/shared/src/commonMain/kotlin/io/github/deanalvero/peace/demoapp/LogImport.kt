@@ -81,7 +81,15 @@ internal class AnalyticsModel(private val recordings: MemoryLogger, private val 
         error = null
         scope.launch {
             try {
-                show(withContext(Dispatchers.Default) { sources.flatMap { it.sessions() } })
+                show(withContext(Dispatchers.Default) {
+                    var remaining = MaxLogSize
+                    sources.flatMap { source ->
+                        val text = source.read()
+                        if (text.length > remaining) throw ImportFailure(LogSizeError)
+                        remaining -= text.length
+                        source.sessions(text)
+                    }
+                })
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: ImportFailure) {
@@ -106,8 +114,8 @@ internal class AnalyticsModel(private val recordings: MemoryLogger, private val 
         error = null
     }
 
-    private suspend fun LogSource.sessions(): List<SessionLog> = try {
-        readLogFile(read())
+    private fun LogSource.sessions(text: String): List<SessionLog> = try {
+        readLogFile(text)
     } catch (failure: LogFileException) {
         throw ImportFailure("$name: ${failure.message}")
     }

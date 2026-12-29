@@ -1,6 +1,7 @@
 package io.github.deanalvero.peace.internal
 
 import androidx.compose.animation.core.CubicBezierEasing
+import io.github.deanalvero.peace.core.Protocol
 import kotlin.math.*
 
 internal class FloatProgram(private val tokens: List<Scalar>) {
@@ -15,7 +16,10 @@ internal class FloatProgram(private val tokens: List<Scalar>) {
         val stack = FloatArray(tokens.size + 1)
         val registers = FloatArray(4)
         var random: SeededRandom? = null
-        fun nextRandom() = random?.next() ?: kotlin.random.Random.nextFloat()
+        fun nextRandom(): Float {
+            if (random == null && values.variables.replaying) random = SeededRandom(1)
+            return random?.next() ?: kotlin.random.Random.nextFloat()
+        }
         var depth = 0
         fun pop() = stack[--depth]
         for (token in tokens) {
@@ -123,37 +127,13 @@ internal class SeededRandom(seed: Int) {
     }
 }
 
-internal const val FLOAT_OP = 0x310000
+internal const val FLOAT_OP = Protocol.FloatOp
 
-internal fun arity(op: Int) = when (op) {
-    in 1..8, 12, 24, 32, 38, 42, 43, 44, 47, 48, 54, 75, 76, 77, 79 -> 2
-    in 9..11, in 13..23, in 28..31, in 33..37, 40, 41, 45, 46, in 51..53, in 56..59, 73, 78 -> 1
-    in 25..27, 49, 50 -> 3
-    39, 55, in 60..63, in 70..72 -> 0
-    74 -> 5
-    else -> -1
-}
+internal fun arity(op: Int): Int = Protocol.floatArity(op)
 
 internal fun Wire.program(size: Int): FloatProgram {
-    val tokens = scalars(count(size, 32))
-    var depth = 0
-    for (token in tokens) {
-        val op = (token.variable ?: 0) - FLOAT_OP
-        if (op < 0) {
-            depth++
-            continue
-        }
-        val n = arity(op)
-        if (n < 0) fail("Unsupported float operator $op")
-        if (depth < n) fail("Float expression stack underflow")
-        depth += when (op) {
-            46 -> 1
-            48, 55 -> 0
-            40, in 56..59 -> -1
-            else -> 1 - n
-        }
-    }
-    if (depth != 1) fail("Expected one float result")
+    val tokens = scalars(count(size, Protocol.MaxFloatTokens))
+    Protocol.floatProgramError(IntArray(tokens.size) { tokens[it].bits })?.let { fail(it) }
     return FloatProgram(tokens)
 }
 

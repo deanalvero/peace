@@ -18,6 +18,12 @@ public fun interface TypefaceResolver {
     public fun resolve(fontName: String?, weight: Int, italic: Boolean): FontFamily?
 }
 
+public interface ReplayBitmapLoader : BitmapLoader
+
+public fun interface ReplayRcResolver : RcResolver {
+    override suspend fun resolve(url: String): ByteArray?
+}
+
 public fun interface RcResolver {
     public suspend fun resolve(url: String): ByteArray?
 }

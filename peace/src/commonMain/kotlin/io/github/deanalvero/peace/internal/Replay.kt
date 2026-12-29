@@ -61,6 +61,13 @@ internal class Replay : PlayerSession {
         for ((target, value) in values[scope.id].orEmpty()) player.restore(target, value)
     }
 
+    override fun detach(player: Playback, scope: SessionScope) {
+        if (players[scope.id] === player) {
+            players.remove(scope.id)
+            for (target in overflows.keys.filter { it.scope == scope.id }) overflows.remove(target)
+        }
+    }
+
     override fun changed(target: StateTarget, value: Any?, input: InputOptions?) = Unit
 
     override fun restarted() = Unit

@@ -57,8 +57,55 @@ public object Protocol {
     const val MaxStateIds = 10_000
     const val MaxPixels = 16_777_216
 
+    const val MaxReference = 0x3fffff
+    const val MaxDimension = 8190
+    const val MaxBitmapDimension = 4096
+    const val MaxBitmapPixels = 8_388_608
+    const val MaxFloatTokens = 32
+    const val MaxArguments = 64
+    const val FloatOp = 0x310000
+
+    fun validBitmap(width: Int, height: Int): Boolean =
+        width in 1..MaxBitmapDimension && height in 1..MaxBitmapDimension && width * height <= MaxBitmapPixels
+
+    fun variable(bits: Int): Int? = if (bits and 0x7f800000 == 0x7f800000) {
+        (bits and MaxReference).takeIf { it != 0 }
+    } else null
+
+    fun floatArity(op: Int): Int = when (op) {
+        in 1..8, 12, 24, 32, 38, 42, 43, 44, 47, 48, 54, 75, 76, 77, 79 -> 2
+        in 9..11, in 13..23, in 28..31, in 33..37, 40, 41, 45, 46, in 51..53, in 56..59, 73, 78 -> 1
+        in 25..27, 49, 50 -> 3
+        39, 55, in 60..63, in 70..72 -> 0
+        74 -> 5
+        else -> -1
+    }
+
+    fun floatProgramError(tokens: IntArray): String? {
+        if (tokens.size !in 1..MaxFloatTokens) return "Invalid expression length"
+        var depth = 0
+        for (token in tokens) {
+            val op = (variable(token) ?: 0) - FloatOp
+            if (op < 0) {
+                depth++
+                continue
+            }
+            val n = floatArity(op)
+            if (n < 0) return "Unsupported float operator $op"
+            if (depth < n) return "Float expression stack underflow"
+            depth += when (op) {
+                46 -> 1
+                48, 55 -> 0
+                40, in 56..59 -> -1
+                else -> 1 - n
+            }
+        }
+        if (depth != 1) return "Expected one float result"
+        return null
+    }
+
     fun reference(id: Int): Int {
-        require(id in 1..0x7fffff)
+        require(id in 1..MaxReference)
         return 0xff800000.toInt() or id
     }
 

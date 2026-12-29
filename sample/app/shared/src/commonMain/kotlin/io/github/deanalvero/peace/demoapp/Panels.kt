@@ -1,8 +1,8 @@
 package io.github.deanalvero.peace.demoapp
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,24 +50,25 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.deanalvero.peace.BitmapLoader
 import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.LocalRemotePlayerHost
 import io.github.deanalvero.peace.RemoteDocumentPlayer
+import io.github.deanalvero.peace.ReplayBitmapLoader
 import io.github.deanalvero.peace.inspect
 import io.github.deanalvero.peace.rememberRemotePlayerState
 import io.github.deanalvero.peace.session.LocalSessionRecorder
 import io.github.deanalvero.peace.session.LocalSessionScreen
+import io.github.deanalvero.peace.session.NavigationStateKey
+import io.github.deanalvero.peace.session.RecorderOptions
 import io.github.deanalvero.peace.session.SessionLogger
 import io.github.deanalvero.peace.session.SessionRecorder
-import org.jetbrains.compose.resources.decodeToImageBitmap
-import peace.sample.app.shared.generated.resources.Res
+import io.github.deanalvero.peace.session.StateKind
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.math.roundToInt
+import peace.sample.app.shared.generated.resources.Res
 
-internal object SampleImages : BitmapLoader {
+internal object SampleImages : ReplayBitmapLoader {
     override suspend fun loadBitmap(url: String): ImageBitmap? = null
-    override suspend fun decodeBitmap(bytes: ByteArray): ImageBitmap = bytes.decodeToImageBitmap()
 }
 
 @Composable
@@ -248,7 +249,16 @@ private fun PreviewCard(
     logger: SessionLogger?
 ) {
     val player = rememberRemotePlayerState(document)
-    val recorder = remember(player, logger) { logger?.let { SessionRecorder(it) } }
+    val recorder = remember(document, item, logger) {
+        if (item !is Sample || logger == null) null else SessionRecorder(
+            logger,
+            RecorderOptions(
+                maskText = false,
+                allowDocument = { it === document },
+                allowState = { it.kind == StateKind.Scroll || it.kind == StateKind.Plugin && it.key == NavigationStateKey }
+            )
+        )
+    }
     val haptics = LocalHapticFeedback.current
     val playback = remember(item, player, haptics) {
         GalleryPlayback(item, player) { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }

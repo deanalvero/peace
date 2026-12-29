@@ -7,6 +7,7 @@ import io.github.deanalvero.peace.CustomComponentScope
 public interface MaterialNode {
     public val config: String
     public val componentId: Int
+    public val isReplay: Boolean get() = false
     public val enabled: Boolean
     public val childCount: Int
     public fun customChild(index: Int): MaterialNode?
@@ -15,6 +16,7 @@ public interface MaterialNode {
     @Composable public fun text(key: Int): String?
     public fun returnText(key: Int, value: String)
     public fun click()
+    @Composable public fun slotModifier(): Modifier = Modifier
     public fun tracked(part: String = "", enabled: Boolean = true): Modifier = Modifier
     @Composable public fun RecordedState(key: String, read: () -> List<String>, restore: (List<String>) -> Unit) {}
 }
@@ -30,8 +32,10 @@ internal fun MaterialNode.slot(config: String): MaterialNode? {
 internal class PeaceNode(private val scope: CustomComponentScope) : MaterialNode {
     override val config get() = scope.config
     override val componentId get() = scope.componentId
+    override val isReplay get() = scope.isReplay
     override val enabled get() = scope.enabled
     override val childCount get() = scope.childCount
+    @Composable override fun slotModifier() = scope.slotModifier()
     override fun tracked(part: String, enabled: Boolean) = scope.tracked(part, enabled)
 
     @Composable

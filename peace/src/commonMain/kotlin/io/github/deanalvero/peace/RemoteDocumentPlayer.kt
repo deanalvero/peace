@@ -170,7 +170,9 @@ private fun Player(
     val replay = playback.replay
     val recorder = LocalSessionRecorder.current.takeIf { replay == null }
     val screen = LocalSessionScreen.current
-    val recording = remember(playback, recorder, screen) { recorder?.let { Recording(it, playback, screen) } }
+    val recording = remember(playback, recorder, screen) {
+        recorder?.let { Recording(it, playback, screen) }?.takeIf { it.permitted }
+    }
     DisposableEffect(recording) {
         recording?.start()
         onDispose { recording?.stop() }
@@ -178,19 +180,22 @@ private fun Player(
 
     val density = LocalDensity.current
     val dark = darkTheme
-    val host = LocalRemotePlayerHost.current
-    val pool = remember(playback, rcResolver) { DocumentPool(rcResolver, state.document.allowTextOnCircle) }
+    val host = if (replay == null) LocalRemotePlayerHost.current else EmptyHost
+    val resolver = if (replay == null) rcResolver else rcResolver as? ReplayRcResolver
+    val images = if (replay == null) bitmapLoader else bitmapLoader as? ReplayBitmapLoader
+    val pool = remember(playback, resolver) { DocumentPool(resolver, state.document.allowTextOnCircle) }
     val renderer = remember(
-        playback, density, dark, debugMode, bitmapLoader, typefaceResolver, customSupport, pool, host, features,
+        playback, density, dark, debugMode, images, typefaceResolver, customSupport, pool, host, features,
         recording
     ) {
         Renderer(
             playback, density, dark, debugMode != 0, callbacks,
-            bitmapLoader, typefaceResolver, customSupport, pool, host, featureOverride = features,
+            images, typefaceResolver, customSupport, pool, host, featureOverride = features,
             session = recording?.root ?: replay?.let { playback.session }
         )
     }
-    key(playback) {
-        renderer.Document(modifier.size(documentWidth.dp, documentHeight.dp))
+    key(playback, playback.revision) {
+        val axis = (32766f / density.density).toInt().coerceAtLeast(0)
+        renderer.Document(modifier.size(documentWidth.coerceAtMost(axis).dp, documentHeight.coerceAtMost(axis).dp))
     }
 }

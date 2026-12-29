@@ -35,10 +35,12 @@ internal class Plan(val target: Target) {
     val owner = Any()
     val resources = mutableListOf<Write>()
     val required = mutableMapOf<String, Int>()
-    val actions = mutableSetOf<String>()
+    val namedActions = mutableSetOf<String>()
+    val numericActions = mutableSetOf<Int>()
     private val automatic = mutableListOf<Id>()
     private val explicit = mutableSetOf<Int>()
     private val literals = mutableMapOf<String, Id>()
+    private val textSizes = mutableMapOf<Int, Id>()
     private val names = mutableSetOf<String>()
     private var resourceBytes = 0
     private var pixels = 0L
@@ -76,10 +78,16 @@ internal class Plan(val target: Target) {
     }
 
     fun image(width: Int, height: Int): Id {
-        require(width in 1..65535 && height in 1..65535)
+        require(Protocol.validBitmap(width, height)) { "Invalid bitmap dimensions" }
         pixels += width.toLong() * height
         require(pixels <= Protocol.MaxPixels)
         return reserve()
+    }
+
+    fun scaledTextSize(size: Int): Id = textSizes.getOrPut(size) {
+        val id = reserve()
+        resources += { expression(id.value, ref(33), (size / 14f).f, math(3)) }
+        id
     }
 
     fun literal(value: String): Id = literals.getOrPut(value) {
@@ -90,7 +98,7 @@ internal class Plan(val target: Target) {
     }
 
     fun claimName(name: String) {
-        require(name.isNotBlank() && !name.startsWith("USER:") && names.add(name)) {
+        require(name.isNotBlank() && ':' !in name && names.add(name)) {
             "Invalid or duplicate variable name $name"
         }
         account(utf8("USER:$name").size)

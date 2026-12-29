@@ -2,6 +2,8 @@ package io.github.deanalvero.peace.session
 
 import io.github.deanalvero.peace.CoreDocument
 import io.github.deanalvero.peace.RemotePlayerState
+import io.github.deanalvero.peace.internal.Action
+import io.github.deanalvero.peace.internal.Callbacks
 import io.github.deanalvero.peace.internal.Fingerprint
 import io.github.deanalvero.peace.internal.InputOptions
 import io.github.deanalvero.peace.internal.Recording
@@ -9,6 +11,7 @@ import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
 import kotlin.time.Clock
@@ -34,7 +37,9 @@ class RecordingTest {
     private val state = RemotePlayerState(CoreDocument.decode(interactive), FixedClock) { 0 }
     private val label = StateTarget(StateKind.Variable, 1_048_618)
 
-    private fun recording(options: RecorderOptions = RecorderOptions(), logger: SessionLogger = this.logger) =
+    private val publicFixture = RecorderOptions(maskText = false, allowDocument = { it === state.document }, allowState = { true })
+
+    private fun recording(options: RecorderOptions = publicFixture, logger: SessionLogger = this.logger) =
         Recording(SessionRecorder(logger, options, FixedClock, time), state.player, "ticket")
 
     private val entries: List<LogEntry> get() = logger.sessions().flatMap { it.records }.map { it.entry }
@@ -85,6 +90,21 @@ class RecordingTest {
     }
 
     @Test
+    fun invalidResizesPauseRecordingUntilTheViewportFitsAgain() {
+        val recording = recording()
+        recording.start()
+        recording.resize(environment)
+        recording.resize(environment.copy(width = 10000))
+        recording.resize(environment.copy(height = 10000))
+        state.stringState("label").value = "Updated"
+        assertEquals(1, entries.count { it == LogEntry.Closed })
+        assertTrue(states.isEmpty())
+        recording.resize(environment)
+        assertEquals(2, entries.count { it is LogEntry.Opened })
+        assertEquals(LogValue.TextValue("Updated"), states.single().value)
+    }
+
+    @Test
     fun resettingTheDocumentOpensItAgain() {
         val recording = recording()
         recording.start()
@@ -114,14 +134,35 @@ class RecordingTest {
     }
 
     @Test
-    fun maskTextHidesEveryField() {
-        val recording = recording(RecorderOptions(maskText = true))
+    fun maskTextHidesAllStringsAndPluginLists() {
+        val recording = recording(publicFixture.copy(maskText = true))
         recording.start()
         recording.resize(environment)
         val field = InputOptions(keyboard = 0, ime = 0, flags = 0, limit = 0, filter = 0, hintId = 0, contentType = 0)
         recording.changed(label, "Ada", field)
         recording.changed(label.copy(id = 2), "Oslo")
-        assertEquals(listOf("•••", "Oslo"), states.map { assertIs<LogValue.TextValue>(it.value).value })
+        assertEquals(listOf("•••", "••••"), states.map { assertIs<LogValue.TextValue>(it.value).value })
+        recording.changed(StateTarget(StateKind.Plugin, 2, "values"), listOf("Ada", "Oslo"))
+        assertEquals(LogValue.TextListValue(listOf("•••", "••••")), states.last().value)
+    }
+
+    @Test
+    fun callbacksRunOnlyAfterTheOutermostEditCommits() {
+        val events = mutableListOf<Int>()
+        val callbacks = Callbacks({ id, _ -> events.add(id) }, { _, _, _ -> })
+        fun dispatch(id: Int) = state.player.dispatch(listOf(Action.Host(id, null)), callbacks)
+        assertFailsWith<IllegalStateException> {
+            state.edit {
+                edit { dispatch(1) }
+                error("rollback")
+            }
+        }
+        state.edit {
+            dispatch(2)
+            edit { dispatch(3) }
+            assertTrue(events.isEmpty())
+        }
+        assertEquals(listOf(2, 3), events)
     }
 
     @Test

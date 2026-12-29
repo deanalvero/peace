@@ -4,7 +4,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import io.github.deanalvero.peace.CoreDocument
 import kotlin.time.Clock
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -12,11 +16,14 @@ import kotlin.uuid.Uuid
 
 @Immutable
 public data class RecorderOptions(
-    val maskText: Boolean = false,
-    val touchMovesPerSecond: Int = 20
+    val maskText: Boolean = true,
+    val touchMovesPerSecond: Int = 20,
+    val allowDocument: (CoreDocument) -> Boolean = { false },
+    val allowState: (StateTarget) -> Boolean = { it.kind == StateKind.Scroll },
+    val allowAction: (String) -> Boolean = { false }
 ) {
     init {
-        require(touchMovesPerSecond > 0) { "touchMovesPerSecond must be positive" }
+        require(touchMovesPerSecond in 1..1000) { "Invalid touch sampling rate" }
     }
 }
 
@@ -34,10 +41,14 @@ public class SessionRecorder(
     private var start: Start? = null
     private var sequence = 0L
     private var views = 0
-    private var failed = false
+    private var actions = 0L
+    public var failed: Boolean by mutableStateOf(false)
+        private set
     private val payloads = mutableSetOf<String>()
 
     internal fun nextView(): Int = views++
+
+    internal fun nextAction(): Long = actions++
 
     internal fun log(view: Int, entry: LogEntry) {
         if (failed || entry is LogEntry.Payload && !payloads.add(entry.hash)) return
@@ -49,6 +60,22 @@ public class SessionRecorder(
         } catch (_: Exception) {
             failed = true
         }
+    }
+}
+
+public class RecordedAction internal constructor(private val emit: (ActionPhase) -> Unit) {
+    private var phase = ActionPhase.Dispatched
+
+    public fun accepted() {
+        if (phase != ActionPhase.Dispatched) return
+        phase = ActionPhase.Accepted
+        emit(phase)
+    }
+
+    public fun finish(success: Boolean) {
+        if (phase == ActionPhase.Completed || phase == ActionPhase.Failed) return
+        phase = if (success) ActionPhase.Completed else ActionPhase.Failed
+        emit(phase)
     }
 }
 

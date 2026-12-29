@@ -131,6 +131,11 @@ internal class Wire(private var bytes: ByteArray) {
         }
     }
 
+    private fun dimension(value: Int): Int {
+        if (value !in 0..Protocol.MaxDimension) fail("Invalid document dimension")
+        return value
+    }
+
     fun header(): Header {
         if (op() != Op.Header) fail("Expected a Remote Compose header")
         val major = int()
@@ -142,8 +147,8 @@ internal class Wire(private var bytes: ByteArray) {
         }
         val api = 6 + minor
         if (!properties) {
-            val width = int()
-            val height = int()
+            val width = dimension(int())
+            val height = dimension(int())
             return Header(api, width, height, 0, 0, null, capabilities = long())
         }
         if (api < 7) fail("Property header requires API 7 or later")
@@ -177,6 +182,9 @@ internal class Wire(private var bytes: ByteArray) {
         }
         val density = number(27)
         if (density !in 0..2) fail("Unknown density behavior $density")
-        return Header(api, number(5, 256), number(6, 256), number(14), density, fields[9] as? String, fields)
+        return Header(
+            api, dimension(number(5, 256)), dimension(number(6, 256)),
+            number(14), density, fields[9] as? String, fields
+        )
     }
 }

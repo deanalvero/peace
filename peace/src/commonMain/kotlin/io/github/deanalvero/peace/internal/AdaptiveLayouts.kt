@@ -74,7 +74,7 @@ internal fun Renderer.StateLayout(node: Node, modifier: Modifier) {
 @Composable
 private fun Renderer.Alternative(container: Node, selected: Node) {
     val animation = remember(container, inheritedAnimation) { container.transitionSpec(inheritedAnimation) }
-    if (probe || host.reduceMotion || animation == null || animation.motionMillis == 0 && animation.millis == 0) {
+    if (probe || reduceMotion || animation == null || animation.motionMillis == 0 && animation.millis == 0) {
         key(selected) { Component(selected, Modifier) }
     } else {
         val duration = animation.motionMillis.takeIf { it > 0 } ?: animation.millis

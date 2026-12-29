@@ -111,6 +111,7 @@ internal data class Renderer(
     val featureOverride: RcPlayerFeatureSet? = null,
     val session: SessionScope? = null
 ) {
+    val reduceMotion: Boolean get() = host.reduceMotion || player.replay != null
     val features: RcPlayerFeatureSet get() = featureOverride ?: player.defaultFeatures
 
     fun dimension(value: Scalar, inDp: Boolean = player.scene.header.densityMode == 2): Dp {
@@ -125,7 +126,7 @@ internal data class Renderer(
         val particles = (Op.ParticleLoop.code in scene.operations || Op.ParticleCompare.code in scene.operations) &&
             features.features.any { Op.ParticleLoop.code in it.opcodes || Op.ParticleCompare.code in it.opcodes }
         val clock = player.ClockVariables(particles)
-        if (!host.reduceMotion) player.Animations()
+        if (!reduceMotion) player.Animations()
         Images()
         SideEffect { player.updateDensity(density.density, density.fontScale) }
         val description = scene.descriptionId?.let(player::text) ?: scene.header.description
@@ -204,13 +205,14 @@ internal data class Renderer(
             derivedStateOf(structuralEqualityPolicy()) { visibility(player.int(rule.id, 1)) }
         }.value
         val animation = group.animation ?: inheritedAnimation
-        val enabled = interactive && state == Visibility.Visible
+        val enabled = interactive && state == Visibility.Visible &&
+            group.modifiers.none { it is Attribute.Semantics && !it.enabled }
         val renderer = if (animation == inheritedAnimation && interactive == enabled) {
             this
         } else {
             copy(inheritedAnimation = animation, interactive = enabled)
         }
-        if (!host.reduceMotion && !probe && animation != null && animation.id != 0 && rule != null) {
+        if (!reduceMotion && !probe && animation != null && animation.id != 0 && rule != null) {
             renderer.AnimatedComponent(node, animation, state, start) { effect ->
                 renderer.Content(node, effect, true)
             }
@@ -286,7 +288,9 @@ internal data class Renderer(
             }
             Layout.Text -> Label(node, modifier)
             Layout.Image -> Picture(node, modifier)
-            Layout.Custom -> Box(modifier) { Children(group) }
+            Layout.Custom -> Box(modifier) {
+                if (player.text(node.dataId)?.startsWith("peace:") != true) Children(group)
+            }
             Layout.Nested -> Nested(node, modifier)
         }
     }
@@ -295,7 +299,12 @@ internal data class Renderer(
     private fun Custom(node: Node, support: ComposeCustomSupport, base: Modifier, visible: Boolean) {
         val config = player.text(node.dataId).orEmpty()
         val scope = remember(this, node, visible) {
-            CustomComponentScope(player, node, callbacks, probe, visible && interactive, session = session) { child, modifier ->
+            CustomComponentScope(
+                player, node, callbacks, probe, visible && interactive, session = session,
+                slotAttributes = { slot ->
+                    attributes(Modifier, slot.content, visible, custom = true, delegatesClick = true)
+                }
+            ) { child, modifier ->
                 Component(child, modifier)
             }
         }

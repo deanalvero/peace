@@ -42,7 +42,8 @@ class HeatmapDataTest {
 
     @Test
     fun queriesSelectTapsByScreenRouteAndResponse() {
-        assertEquals(listOf("/a", "/b", "/c", "/d", "/e"), paths(HeatmapQuery()))
+        assertEquals(listOf("/a", "/d"), paths(HeatmapQuery()))
+        assertEquals(3, logs.heatmap()?.excludedTaps)
         assertEquals(listOf("/a", "/d"), paths(HeatmapQuery("timetable", "departures")))
         assertEquals(listOf("/b"), paths(HeatmapQuery("timetable", "arrivals", HeatmapTaps.NotResponding)))
         assertEquals(listOf("/e"), paths(HeatmapQuery("packing")))
@@ -56,7 +57,8 @@ class HeatmapDataTest {
             session(0L to payload, 0L to opened("a", environment), 9L to tap("/x"), id = "$index")
         }
         val data = assertNotNull(sizes.heatmap(HeatmapQuery("a")))
-        assertEquals(3, data.sessions)
+        assertEquals(2, data.sessions)
+        assertEquals(1, data.excludedTaps)
         assertEquals(large, data.opened.environment)
         val arrivals = assertNotNull(logs.heatmap(HeatmapQuery("timetable", "arrivals")))
         assertEquals(stack("departures", "arrivals"), arrivals.navigation)

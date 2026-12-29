@@ -74,6 +74,7 @@ internal fun Variables.iterations(rule: Control, limit: Int = 1024): Sequence<Ma
 
 internal class Frame(private val base: Variables, private val local: Map<Int, Any> = emptyMap()) : Variables() {
     override val scene get() = base.scene
+    override val replaying get() = base.replaying
     override val matrixEnabled get() = base.matrixEnabled
     override fun impulseExpired(end: Float) = base.impulseExpired(end)
     private val written = mutableMapOf<Int, Any>()
@@ -133,6 +134,7 @@ internal class ProgramResult(
         var carried: Float? = null
         val scope = object : Variables() {
             override val scene get() = values.variables.scene
+            override val replaying get() = values.variables.replaying
             override val matrixEnabled get() = values.variables.matrixEnabled
             override fun impulseExpired(end: Float) = values.variables.impulseExpired(end)
             override fun raw(id: Int) = if (id == this@ProgramResult.id) carried ?: fallback else values.get(id)

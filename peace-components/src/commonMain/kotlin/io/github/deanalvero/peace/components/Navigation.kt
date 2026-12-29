@@ -95,7 +95,7 @@ internal fun MaterialNode.RemoteNavController(
     RecordedState(NavigationStateKey, { controller.stack }, controller::restore)
     val route = controller.currentRoute
     val destination = destinations.getValue(route)
-    if (enabled) {
+    if (enabled && !isReplay) {
         LaunchedEffect(componentId, route) { returnText(PeaceComponents.CurrentRoute, route) }
     }
 
@@ -104,7 +104,7 @@ internal fun MaterialNode.RemoteNavController(
         LocalDestination provides destination,
         LocalDestinationTitle provides (destination.text(PeaceComponents.Title) ?: route)
     ) {
-        if (enabled) controllerContent(controller)
+        if (enabled && !isReplay) controllerContent(controller)
         key(componentId, routes, start) {
             Box(modifier) {
                 if (layout.isEmpty()) {

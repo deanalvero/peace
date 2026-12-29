@@ -5,7 +5,29 @@ import io.github.deanalvero.peace.core.Protocol
 
 public val Number.f: Int get() = toFloat().toRawBits()
 public fun ref(id: Int): Int = Protocol.reference(id)
-public fun math(code: Int): Int = ref(0x310000 + code)
+public fun math(code: Int): Int = ref(Protocol.FloatOp + code)
+
+public enum class InputKeyboard(internal val code: Int) {
+    Text(1), Ascii(2), Number(3), Phone(4), Uri(5), Email(6), Password(7), NumberPassword(8), Decimal(9)
+}
+
+public enum class InputFilter { None, Digits, Decimal, AlphaNumeric, Hex }
+
+public enum class InputAction { None, Default, Go, Search, Send, Previous, Next, Done }
+
+public data class TextInputOptions(
+    val keyboard: InputKeyboard = InputKeyboard.Text,
+    val action: InputAction = InputAction.Default,
+    val filter: InputFilter = InputFilter.None,
+    val singleLine: Boolean = true,
+    val commitOnDone: Boolean = false,
+    val capitalizeWords: Boolean = false,
+    val contentType: Int = 0
+) {
+    init {
+        require(contentType in 0..14)
+    }
+}
 
 internal fun utf8(value: String): ByteArray {
     require(value.length <= Protocol.MaxTextBytes)
@@ -30,6 +52,39 @@ public class OperationScope internal constructor(
     private val macros = mutableMapOf<Int, Pair<Int, Int>>()
     private var expansionBytes = 0
     private var saves = 0
+    private val definitions = mutableSetOf<Int>()
+    private var styles = 0
+    private val bindings = mutableMapOf<String, Int>()
+    private val functions = mutableMapOf<Int, Int>()
+    private val temporary = mutableSetOf<Int>()
+
+    private fun checkStateBudget() {
+        require(definitions.size + bindings.size + styles <= Protocol.MaxStateIds) { "State limit exceeded" }
+    }
+
+    private fun trackDefinition(code: Op, values: IntArray) {
+        when (code) {
+            Op.TextData, Op.IntData, Op.FloatData, Op.LongData, Op.BooleanData, Op.Color,
+            Op.Bitmap, Op.FloatList, Op.IdList, Op.FloatExpression, Op.IntegerExpression,
+            Op.ColorExpression, Op.TextFromFloat, Op.TextMerge, Op.TextLength, Op.Subtext,
+            Op.TextTransform, Op.ColorAttribute, Op.TextLookup, Op.TextLookupInt, Op.ImageAttribute,
+            Op.IdLookup, Op.DataMap, Op.MapLookup, Op.MatrixData, Op.MatrixExpression,
+            Op.AddMesh, Op.Shader, Op.Particles, Op.TimeAttribute, Op.DynamicList, Op.CombinePath,
+            Op.BitmapFont, Op.Font, Op.Sound, Op.ThemeColor, Op.Binary, Op.PathCreate, Op.PathTween,
+            Op.PathExpression, Op.PathData -> {
+                val raw = values.firstOrNull() ?: return
+                val id = if (code == Op.PathData || code == Op.PathExpression) raw and 0xffffff else raw
+                require(id !in temporary) { "ID $id is reserved for a generated value" }
+                if (definitions.add(id)) checkStateBudget()
+            }
+            Op.TextStyle -> {
+                styles++
+                checkStateBudget()
+            }
+            else -> Unit
+        }
+    }
+
     internal var operations = 0
         private set
 
@@ -46,6 +101,7 @@ public class OperationScope internal constructor(
     private var nextValue = 100
 
     fun valueId(): Int {
+        while (nextValue in definitions) nextValue++
         check(nextValue < 1000)
         return nextValue++
     }
@@ -131,6 +187,7 @@ public class OperationScope internal constructor(
         require(Protocol.permits(code, target.api, target.profile, target.circularText)) {
             "$code is unavailable in profile ${target.profile}"
         }
+        trackDefinition(code, values)
         countModifier(code)
         track(code)
         if (code == Op.Offscreen) {
@@ -141,8 +198,10 @@ public class OperationScope internal constructor(
             require(values.size >= 3)
             val w = values[1] and 0xffff
             val h = values[2] and 0xffff
+            val external = values[2] ushr 16 in 1..2
+            require(Protocol.validBitmap(w, h) || external && w == 0 && h == 0) { "Invalid bitmap dimensions" }
             pixels += w.toLong() * h
-            require(w > 0 && h > 0 && pixels <= Protocol.MaxPixels) { "Invalid bitmap size" }
+            require(pixels <= Protocol.MaxPixels) { "Invalid bitmap size" }
         }
         if (code == Op.Root) require(++roots == 1) { "Only one layout root is allowed" }
         if (code == Op.Custom) require(values.size == 4 && values[3] in 0..Protocol.MaxProperties)
@@ -159,7 +218,13 @@ public class OperationScope internal constructor(
         length += bytes.size
     }
 
-    fun text(value: String, id: Int = nextText++): Int {
+    private fun textId(): Int {
+        while (nextText in definitions) nextText++
+        require(nextText < Protocol.MaxStateIds) { "Text ID space exhausted" }
+        return nextText++
+    }
+
+    fun text(value: String, id: Int = textId()): Int {
         require(id in Protocol.SystemIds + 1 until Protocol.MaxStateIds)
         val encoded = utf8(value)
         op(Op.TextData, id)
@@ -168,6 +233,11 @@ public class OperationScope internal constructor(
     }
 
     fun bind(id: Int, type: Int, name: String) {
+        require(name.isNotBlank() && ':' !in name) { "Expected a local variable name" }
+        val count = bindings.getOrElse(name) { 0 } + 1
+        require(count <= 256) { "Too many bindings for one name" }
+        bindings[name] = count
+        checkStateBudget()
         op(Op.Named, id, type)
         data(utf8("USER:$name"))
     }
@@ -200,18 +270,35 @@ public class OperationScope internal constructor(
     }
 
     fun function(id: Int, vararg parameters: Int, block: OperationScope.() -> Unit) {
+        require(parameters.size <= Protocol.MaxArguments && id !in functions) { "Invalid function declaration" }
         op(Op.Function, id, parameters.size, *parameters)
         block()
         end()
+        functions[id] = parameters.size
     }
 
-    fun call(id: Int, vararg inputs: Int) = op(Op.Call, id, inputs.size, *inputs)
+    fun call(id: Int, vararg inputs: Int) {
+        require(inputs.size <= Protocol.MaxArguments && functions[id] == inputs.size) { "Invalid function call" }
+        op(Op.Call, id, inputs.size, *inputs)
+    }
 
-    fun expression(id: Int, vararg tokens: Int) = op(Op.FloatExpression, id, tokens.size, *tokens)
+    fun expression(id: Int, vararg tokens: Int) {
+        Protocol.floatProgramError(tokens)?.let { throw IllegalArgumentException(it) }
+        op(Op.FloatExpression, id, tokens.size, *tokens)
+    }
 
     fun number(id: Int, source: Int, suffix: String) {
-        op(Op.TextFromFloat, id + 1, ref(source), 5 shl 16, 5)
-        op(Op.TextMerge, id, id + 1, text(suffix))
+        require(id != source)
+        fun fresh(): Int {
+            while (nextText == id || nextText == source || nextText in definitions) nextText++
+            return textId()
+        }
+        val formatted = fresh()
+        op(Op.TextFromFloat, formatted, ref(source), 5 shl 16, 5)
+        temporary += formatted
+        val label = text(suffix, fresh())
+        temporary += label
+        op(Op.TextMerge, id, formatted, label)
     }
 
     fun color(argb: Long) = op(Op.Paint, 2, 4, argb.toInt())
@@ -321,6 +408,20 @@ public class OperationScope internal constructor(
         end()
     }
 
+    internal fun inputFields(hint: Int, maxLength: Int, options: TextInputOptions) {
+        require(maxLength > 0)
+        val flags = (if (options.singleLine) 1 else 0) or
+            (if (options.commitOnDone) 2 else 0) or (if (options.capitalizeWords) 16 else 0)
+        short(7)
+        field(1, options.keyboard.code)
+        field(2, options.action.ordinal)
+        field(3, flags)
+        field(4, maxLength)
+        field(5, options.filter.ordinal)
+        field(6, hint)
+        field(7, options.contentType)
+    }
+
     fun TextInput(
         value: Int,
         hint: Int,
@@ -329,15 +430,25 @@ public class OperationScope internal constructor(
         size: Int = 18,
         weight: Int = 500,
         modifiers: OperationScope.() -> Unit = {}
+    ) = TextInput(
+        value, hint, maxLength, color,
+        TextInputOptions(action = InputAction.Done, filter = InputFilter.AlphaNumeric, capitalizeWords = true),
+        size, weight, modifiers
+    )
+
+    fun TextInput(
+        value: Int,
+        hint: Int,
+        maxLength: Int,
+        color: Int,
+        options: TextInputOptions,
+        size: Int = 18,
+        weight: Int = 500,
+        modifiers: OperationScope.() -> Unit = {}
     ) {
         require(maxLength > 0 && size > 0 && weight in 1..1000)
         op(Op.TextInput, nodeId(), -1, value)
-        short(5)
-        field(2, 7)
-        field(3, 17)
-        field(4, maxLength)
-        field(5, 3)
-        field(6, hint)
+        inputFields(hint, maxLength, options)
         modifiers()
         op(Op.Content, nodeId())
         op(Op.CoreText, value)

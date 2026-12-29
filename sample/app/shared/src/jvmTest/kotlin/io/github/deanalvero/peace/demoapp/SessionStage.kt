@@ -37,11 +37,13 @@ internal class StageClock : Clock {
     override fun now(): Instant = Instant.fromEpochMilliseconds(1_790_000_000_000 + elapsed)
 }
 
+internal val publicFixtureOptions = RecorderOptions(maskText = false, allowDocument = { true }, allowState = { true })
+
 internal class SessionStage(
     bytes: ByteArray,
     screen: String? = null,
     recorded: Boolean = true,
-    options: RecorderOptions = RecorderOptions(),
+    options: RecorderOptions = publicFixtureOptions,
     width: Int? = null,
     height: Int? = null,
     density: Float = 1f,

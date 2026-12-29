@@ -20,6 +20,7 @@ import io.github.deanalvero.peace.RcPlayerFeatures
 import io.github.deanalvero.peace.RemotePlayerHost
 import io.github.deanalvero.peace.SoundFeature
 import io.github.deanalvero.peace.StateUpdater
+import io.github.deanalvero.peace.core.Protocol
 import io.github.deanalvero.peace.session.StateKind
 import io.github.deanalvero.peace.session.StateTarget
 import kotlin.time.Clock
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 internal abstract class Variables {
     abstract val scene: Scene
+    open val replaying: Boolean get() = false
     open val matrixEnabled: Boolean get() = true
     open fun impulseExpired(end: Float): Boolean = false
     abstract fun raw(id: Int): Any?
@@ -96,6 +98,7 @@ internal class Playback(
     }
     var selectedFeatures by mutableStateOf<RcPlayerFeatureSet?>(null)
     private val features: RcPlayerFeatureSet? get() = parent?.features ?: selectedFeatures
+    override val replaying: Boolean get() = replay != null
     override val matrixEnabled: Boolean get() = features?.features?.contains(MatrixFeature) != false
     var drawInspections: MutableList<DrawInspection>? = null
     val timeReads = if (parent == null) scene.clockReads() else null
@@ -133,9 +136,9 @@ internal class Playback(
     private var scopedPixels = 0
 
     fun reserveBuffer(width: Int, height: Int, previous: Int): Boolean {
-        if (width !in 1..4096 || height !in 1..4096 || width * height > 8_388_608) return false
+        if (!Protocol.validBitmap(width, height)) return false
         val total = scopedPixels - previous + width * height
-        if (pixels.values.sum() + total > 16_777_216) return false
+        if (pixels.values.sum() + total > Protocol.MaxPixels) return false
         scopedPixels = total
         return true
     }
@@ -145,17 +148,68 @@ internal class Playback(
     }
 
     fun reserveImage(id: Int, width: Int, height: Int): Boolean {
-        if (width !in 1..4096 || height !in 1..4096 || width * height > 8_388_608) return false
+        if (!Protocol.validBitmap(width, height)) return false
         val size = width * height
-        if (scopedPixels + pixels.values.sum() - (pixels[id] ?: 0) + size > 16_777_216) return false
+        if (scopedPixels + pixels.values.sum() - (pixels[id] ?: 0) + size > Protocol.MaxPixels) return false
         pixels[id] = size
         return true
     }
 
     private val overrides = StateSlots<Int, Any>()
+    private class Effects {
+        val changes = linkedMapOf<Pair<SessionScope, StateTarget>, Any?>()
+        val callbacks = mutableListOf<() -> Unit>()
+        var reset: SessionScope? = null
+
+        fun append(other: Effects) {
+            if (other.reset != null) {
+                reset = other.reset
+                changes.clear()
+            }
+            changes.putAll(other.changes)
+            callbacks.addAll(other.callbacks)
+        }
+
+        fun publish() {
+            reset?.restarted()
+            for ((entry, value) in changes) {
+                val (scope, target) = entry
+                scope.changed(target.kind, target.id, value, target.key)
+            }
+            callbacks.forEach { it() }
+        }
+    }
+
+    private var pending: Effects? = null
+
+    fun edit(block: () -> Unit) {
+        val outer = pending
+        val effects = Effects()
+        pending = effects
+        try {
+            Snapshot.withMutableSnapshot { block() }
+        } finally {
+            pending = outer
+        }
+        if (outer == null) effects.publish() else outer.append(effects)
+    }
+
+    private fun afterCommit(block: () -> Unit) {
+        val effects = pending
+        if (effects == null) block() else effects.callbacks.add(block)
+    }
+
+    fun record(kind: StateKind, id: Int, value: Any?, key: String? = null) {
+        val scope = session ?: return
+        val effects = pending
+        if (effects == null) scope.changed(kind, id, value, key)
+        else effects.changes[scope to StateTarget(kind, id, key)] = value
+    }
+
     var session: SessionScope? = null
         set(value) {
             if (field === value) return
+            field?.detach(this)
             field = value
             value?.attach(this)
         }
@@ -210,7 +264,7 @@ internal class Playback(
     fun publishInput(id: Int, value: Any?) {
         if (replay != null) return
         publish(id, value)
-        session?.changed(StateKind.Drag, id, value)
+        record(StateKind.Drag, id, value)
     }
 
     fun forEachState(action: (StateKind, Int, String?, Any) -> Unit) {
@@ -254,7 +308,11 @@ internal class Playback(
         canvasData.clear { system[it] = null }
         properties.reset()
         for ((id, default) in scene.defaults) if (default is TouchSpec) publish(id, null)
-        session?.restarted()
+        val effects = pending
+        if (effects == null) session?.restarted() else {
+            effects.changes.clear()
+            effects.reset = session
+        }
     }
 
     fun put(name: String, type: Int, value: Any?) {
@@ -267,7 +325,7 @@ internal class Playback(
         if (parent != null && id !in locals) return parent.write(id, value)
         if (replay != null) return
         overrides[id] = value
-        session?.changed(StateKind.Variable, id, value)
+        record(StateKind.Variable, id, value)
     }
 
     override fun setNamedLong(name: String, value: Long?) = put(name, 5, value)
@@ -297,6 +355,7 @@ internal class Playback(
         if (7 !in scene.systemIds && 8 !in scene.systemIds) return this
         return object : Variables() {
             override val scene = this@Playback.scene
+            override val replaying get() = this@Playback.replaying
             override val matrixEnabled get() = this@Playback.matrixEnabled
             override fun impulseExpired(end: Float) = this@Playback.impulseExpired(end)
             override fun raw(id: Int): Any? = when (id) {
@@ -337,23 +396,25 @@ internal class Playback(
                         frame.update(action.change)
                         frame.outputs.forEach { (id, value) -> write(id, value) }
                     }
-                    is Action.Haptic -> host.haptic(action.type)
+                    is Action.Haptic -> afterCommit { host.haptic(action.type) }
                     is Action.Play -> {
                         if (features?.features?.contains(SoundFeature.Default) == false) continue
                         val data = (value(action.id) as? SoundResource)?.bytes ?: byteArrayOf()
                         val sound = scene.sounds[action.id]
-                        host.sound(
-                            action.id, data.copyOf(),
-                            sound?.let { number(it.left) } ?: 1f,
-                            sound?.let { number(it.right) } ?: 1f,
-                            sound?.let { number(it.rate) } ?: 1f,
-                            sound?.parameters?.map { number(it) }.orEmpty()
-                        )
+                        val left = sound?.let { number(it.left) } ?: 1f
+                        val right = sound?.let { number(it.right) } ?: 1f
+                        val rate = sound?.let { number(it.rate) } ?: 1f
+                        val params = sound?.parameters?.map { number(it) }.orEmpty()
+                        afterCommit { host.sound(action.id, data.copyOf(), left, right, rate, params) }
                     }
-                    is Action.Message -> host.report(
-                        DiagnosticKind.Message, "${text(action.id).orEmpty()} ${number(action.value)}", action.id
-                    )
-                    is Action.Host -> callbacks.id(action.id, action.metadata?.let { text(it).orEmpty() })
+                    is Action.Message -> {
+                        val message = "${text(action.id).orEmpty()} ${number(action.value)}"
+                        afterCommit { host.report(DiagnosticKind.Message, message, action.id) }
+                    }
+                    is Action.Host -> {
+                        val metadata = action.metadata?.let { text(it).orEmpty() }
+                        afterCommit { callbacks.id(action.id, metadata) }
+                    }
                     is Action.Named -> {
                         val payload = if (action.value == -1) null else when (action.type) {
                             0 -> when (val input = value(action.value)) {
@@ -368,7 +429,8 @@ internal class Playback(
                             }
                             else -> null
                         }
-                        callbacks.named(text(action.name).orEmpty(), payload, this@Playback)
+                        val name = text(action.name).orEmpty()
+                        afterCommit { callbacks.named(name, payload, this@Playback) }
                     }
                     is Action.Evaluate -> {
                         val result = value(action.source) as? Number ?: continue
@@ -381,7 +443,7 @@ internal class Playback(
             }
         }
         execute(actions)
-        if (remaining < 0) host.report(DiagnosticKind.Limit, "Action budget exceeded")
+        if (remaining < 0) afterCommit { host.report(DiagnosticKind.Limit, "Action budget exceeded") }
     }
 }
 

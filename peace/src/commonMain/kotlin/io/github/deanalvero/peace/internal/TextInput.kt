@@ -39,7 +39,7 @@ internal data class InputOptions(
     val contentType: Int
 ) {
     val secure get() = keyboard == 7 || keyboard == 8
-    val sensitive get() = secure || contentType in 7..9 || contentType in 12..14
+    val sensitive get() = secure || contentType != 0
     val singleLine get() = secure || flags and 1 != 0
     val commitOnDone get() = flags and 2 != 0
 
@@ -130,12 +130,13 @@ internal fun Renderer.Editor(id: Int, modifier: Modifier, style: TextStyle = Tex
         BasicText(if (options.secure) "" else text.ifEmpty { hint.orEmpty() }, modifier, style)
         return
     }
-    val state = remember(player, id, player.revision) { TextFieldState(text) }
+    val enabled = interactive && player.replay == null
+    val state = remember(player, id, player.revision, enabled) { TextFieldState(text) }
     var focused by remember(state) { mutableStateOf(false) }
     LaunchedEffect(state, text) {
         if (state.text.toString() != text) state.setTextAndPlaceCursorAtEnd(text)
     }
-    if (!options.commitOnDone) {
+    if (enabled && !options.commitOnDone) {
         LaunchedEffect(state) {
             snapshotFlow { state.text.toString() }.collect { value ->
                 if (player.text(id).orEmpty() != value) player.write(id, value)
@@ -143,9 +144,9 @@ internal fun Renderer.Editor(id: Int, modifier: Modifier, style: TextStyle = Tex
         }
     }
     fun commit() {
-        if (options.commitOnDone && text != state.text.toString()) player.write(id, state.text.toString())
+        if (enabled && options.commitOnDone && text != state.text.toString()) player.write(id, state.text.toString())
     }
-    val type = options.autofillType()
+    val type = if (enabled) options.autofillType() else null
     val semantics = if (type == null) modifier else modifier.semantics { contentType = type }
     val field = semantics.onFocusChanged {
         if (focused && !it.isFocused) commit()
@@ -172,6 +173,7 @@ internal fun Renderer.Editor(id: Int, modifier: Modifier, style: TextStyle = Tex
     if (options.secure) {
         BasicSecureTextField(
             state = state,
+            enabled = enabled,
             modifier = field,
             inputTransformation = transform,
             textStyle = style,
@@ -183,6 +185,7 @@ internal fun Renderer.Editor(id: Int, modifier: Modifier, style: TextStyle = Tex
     } else {
         BasicTextField(
             state = state,
+            enabled = enabled,
             modifier = field,
             inputTransformation = transform,
             textStyle = style,

@@ -13,6 +13,7 @@ internal class ComponentIndex(scene: Scene) {
     private val components = mutableMapOf<Int, MutableList<IndexedComponent>>()
     private val scrolls = mutableListOf<Attribute.Scroll>()
     private val inputs = mutableMapOf<Int, InputOptions>()
+    val layoutVariables = mutableSetOf<Int>()
     val structure: String
 
     init {
@@ -24,7 +25,10 @@ internal class ComponentIndex(scene: Scene) {
             outline.add("$type|$role|$responds")
         }
         fun visit(group: Group, parent: String) {
-            for (item in group.modifiers) if (item is Attribute.Scroll) scrolls += item
+            for (item in group.modifiers) {
+                if (item is Attribute.Scroll) scrolls += item
+                if (item is Attribute.Visibility) layoutVariables += item.id
+            }
             val positions = mutableMapOf<String, Int>()
             fun path(type: String): String {
                 val position = positions[type] ?: 0
@@ -33,10 +37,13 @@ internal class ComponentIndex(scene: Scene) {
             }
             outline.add("(")
             for (node in group.children) {
+                if (node.layout == Layout.State) layoutVariables += node.dataId
                 val type = scene.typeOf(node)
                 val path = path(type)
                 add(node, node.id, type, node.role(), path, node.responds())
-                node.input?.let { inputs[node.dataId] = it }
+                node.input?.let { options ->
+                    if (inputs[node.dataId]?.sensitive != true) inputs[node.dataId] = options
+                }
                 visit(node.content, path)
             }
             for (area in group.areas) add(area, area.id, AreaType, null, path(AreaType), true)

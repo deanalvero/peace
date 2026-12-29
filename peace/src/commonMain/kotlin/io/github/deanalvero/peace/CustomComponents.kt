@@ -32,10 +32,15 @@ public class CustomComponentScope internal constructor(
     private val visible: Boolean = true,
     private val handlesClick: Boolean = false,
     private val session: SessionScope? = null,
+    private val slotAttributes: @Composable (Node) -> Modifier = { Modifier },
     private val childContent: @Composable (Node, Modifier) -> Unit = { _, _ -> }
 ) : CustomPropertyReader {
     public val componentId: Int get() = node.id
+    public val isReplay: Boolean get() = player.replaying
     public val childCount: Int get() = node.content.children.size
+
+    @Composable
+    public fun slotModifier(): Modifier = slotAttributes(node)
 
     public fun tracked(part: String = "", enabled: Boolean = true): Modifier =
         if (isMeasureProbe) Modifier else session?.track(node, part, enabled) ?: Modifier
@@ -47,7 +52,9 @@ public class CustomComponentScope internal constructor(
         val currentRestore by rememberUpdatedState(restore)
         LaunchedEffect(scope, key) {
             scope.sync(StateKind.Plugin, node.id, key, read = { currentRead() }) { saved ->
-                currentRestore((saved as List<*>).filterIsInstance<String>())
+                if (saved is List<*> && saved.all { it is String }) {
+                    currentRestore(saved.filterIsInstance<String>())
+                }
             }
         }
     }
@@ -64,7 +71,9 @@ public class CustomComponentScope internal constructor(
     }
 
     internal val clickOwner: CustomComponentScope by lazy {
-        CustomComponentScope(player, node, callbacks, isMeasureProbe, visible, handlesClick = true, session, childContent)
+        CustomComponentScope(
+            player, node, callbacks, isMeasureProbe, visible, true, session, slotAttributes, childContent
+        )
     }
 
     private val inspectedChildren = mutableMapOf<Int, CustomComponentScope>()
@@ -74,7 +83,8 @@ public class CustomComponentScope internal constructor(
         if (child.layout != Layout.Custom) return null
         return inspectedChildren.getOrPut(index) {
             CustomComponentScope(
-                player, child, callbacks, isMeasureProbe, visible, session = session, childContent = childContent
+                player, child, callbacks, isMeasureProbe, visible, session = session,
+                slotAttributes = slotAttributes, childContent = childContent
             )
         }
     }
@@ -214,7 +224,7 @@ public fun customComponents(components: Map<String, CustomContent>): ComposeCust
         val component = registry[config]
         val scope = LocalCustomComponent.current
         if (component == null || scope == null) {
-            Box(modifier) { children() }
+            Box(modifier) { if (!config.startsWith("peace:")) children() }
         } else {
             component(scope, modifier, children)
         }

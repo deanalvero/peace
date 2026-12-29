@@ -30,6 +30,7 @@ internal fun RecordedScreen(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
+    if (!environment.isRenderable) return
     val density = remember(environment) { Density(environment.density, environment.fontScale) }
     val direction = if (environment.rtl) LayoutDirection.Rtl else LayoutDirection.Ltr
     Box(

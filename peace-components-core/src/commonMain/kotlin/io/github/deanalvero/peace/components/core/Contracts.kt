@@ -35,6 +35,17 @@ public object Contracts {
                     val start = node.strings[Id.StartDestination]
                     require(start in routes) { "Missing start destination $start" }
 
+                    fun hosts(child: ComponentNode): Int = when (child.config) {
+                        Id.NavController, Id.Destination -> 0
+                        Id.NavHost -> 1
+                        else -> child.children.sumOf { hosts(it) }
+                    }
+                    if (destinations.size != children.size) {
+                        require(children.sumOf { hosts(it) } == 1) {
+                            "An explicit navigation layout needs exactly one NavHost"
+                        }
+                    }
+
                     fun checkTarget(child: ComponentNode, path: String) {
                         if (child.config == Id.NavController) return
                         val location = if (child.config == Id.Destination) "$path / ${route(child)}" else path

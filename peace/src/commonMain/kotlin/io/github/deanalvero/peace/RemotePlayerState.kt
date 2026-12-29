@@ -15,6 +15,7 @@ import io.github.deanalvero.peace.internal.PlaybackTime
 import io.github.deanalvero.peace.internal.Replay
 import io.github.deanalvero.peace.internal.Scalar
 import io.github.deanalvero.peace.internal.SessionScope
+import io.github.deanalvero.peace.session.RecordedAction
 import kotlin.time.Clock
 import kotlin.time.Instant
 
@@ -155,12 +156,12 @@ public class RemotePlayerState internal constructor(
         player.properties.send(componentId, type, metadata, data)
 
     public fun edit(block: RemotePlayerState.() -> Unit) {
-        Snapshot.withMutableSnapshot { block() }
+        player.edit { block() }
     }
 
     public fun updateTime(time: Instant, elapsedSeconds: Float = 0f) {
         require(elapsedSeconds.isFinite() && elapsedSeconds >= 0f)
-        edit { player.setTime(PlaybackTime(time, elapsedSeconds)) }
+        Snapshot.withMutableSnapshot { player.setTime(PlaybackTime(time, elapsedSeconds)) }
     }
 
     public fun updateTime(frameMillis: Float, updateContinuous: Boolean = true): Boolean {
@@ -177,6 +178,8 @@ public class RemotePlayerState internal constructor(
     public fun resumeClock() {
         edit { player.setTime(null) }
     }
+
+    public fun beginAction(name: String): RecordedAction? = player.session?.beginAction(name)
 
     public fun reset() {
         edit { player.clear() }

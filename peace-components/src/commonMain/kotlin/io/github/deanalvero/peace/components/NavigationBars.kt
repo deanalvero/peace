@@ -35,13 +35,15 @@ private class Item(
 @Composable
 private fun MaterialNode.items(): List<Item> {
     val controller = LocalPeaceNavController.current
-    val selected = controller?.currentRoute ?: text(PeaceComponents.SelectedRoute)
+    val entries = (0 until childCount).mapNotNull { customChild(it) }
+        .filter { it.config == PeaceComponents.NavigationItem }
+    val routes = mutableListOf<String?>()
+    for (entry in entries) routes += entry.text(PeaceComponents.Route)
+    val selected = controller?.stack?.lastOrNull { it in routes } ?: text(PeaceComponents.SelectedRoute)
     val seen = mutableSetOf<String>()
     val items = mutableListOf<Item>()
-    for (index in 0 until childCount) {
-        val item = customChild(index) ?: continue
-        if (item.config != PeaceComponents.NavigationItem) continue
-        val route = item.text(PeaceComponents.Route) ?: continue
+    for ((index, item) in entries.withIndex()) {
+        val route = routes[index] ?: continue
         val label = item.text(PeaceComponents.Label) ?: continue
         if (route.isBlank() || label.isBlank() || !seen.add(route)) continue
         val available = enabled && item.enabled && (controller?.hasRoute(route) ?: true)
@@ -63,7 +65,7 @@ internal fun MaterialNode.RemoteNavigationBar(modifier: Modifier) {
             NavigationBarItem(
                 selected = item.selected,
                 onClick = item.onClick,
-                modifier = item.scope.tracked(enabled = item.enabled),
+                modifier = item.scope.slotModifier().then(item.scope.tracked(enabled = item.enabled)),
                 enabled = item.enabled,
                 icon = { item.Icon() },
                 label = { item.Label() }
@@ -90,7 +92,7 @@ internal fun MaterialNode.RemoteNavigationSuite(modifier: Modifier) {
                         navigationSuiteType = type,
                         selected = item.selected,
                         onClick = item.onClick,
-                        modifier = item.scope.tracked(enabled = item.enabled),
+                        modifier = item.scope.slotModifier().then(item.scope.tracked(enabled = item.enabled)),
                         enabled = item.enabled,
                         icon = { item.Icon() },
                         label = { item.Label() }

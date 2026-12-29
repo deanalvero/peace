@@ -11,10 +11,12 @@ import kotlin.math.ceil
 import kotlin.math.exp
 
 internal class HeatGrid(private val width: Int, private val height: Int, points: List<Offset>, private val radius: Float) {
-    private val cell = (radius / CellsPerRadius).coerceAtLeast(1f)
+    private val cell = maxOf(1f, radius / CellsPerRadius, maxOf(width, height) / 1536f)
     val columns = ceil(width / cell).toInt().coerceAtLeast(1)
     val rows = ceil(height / cell).toInt().coerceAtLeast(1)
-    private val values = FloatArray(columns * rows)
+    private val values = FloatArray((columns.toLong() * rows).also {
+        require(it <= 2_400_000)
+    }.toInt())
     private val peak: Float
 
     init {

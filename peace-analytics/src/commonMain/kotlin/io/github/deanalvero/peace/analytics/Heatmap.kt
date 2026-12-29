@@ -82,7 +82,9 @@ public class HeatmapState(public val data: HeatmapData) {
         private set
     public val isReady: Boolean get() = !isLocating && backdrop != null
 
-    internal val replay = DocumentReplay(data.payload, data.opened).apply { update(0, listOfNotNull(data.navigation)) }
+    internal val replay = DocumentReplay(data.payload, data.opened).apply {
+        update(0, data.layout + listOfNotNull(data.navigation))
+    }
     internal var heat: ImageBitmap? by mutableStateOf(null)
         private set
     internal var backdrop: ImageBitmap? by mutableStateOf(null)
@@ -94,14 +96,17 @@ public class HeatmapState(public val data: HeatmapData) {
 
     internal suspend fun followOverflow() {
         snapshotFlow { if (expanded) replay.verticalOverflow else 0 }.collect { overflow ->
-            val limit = data.opened.environment.height * (MaxExpansion - 1)
-            extraHeight = (extraHeight + overflow).coerceAtMost(limit)
+            val base = data.opened.environment
+            if (!base.isRenderable) return@collect
+            val limit = minOf(base.maximumHeight - base.height, base.height * (MaxExpansion - 1))
+            extraHeight = (extraHeight.toLong() + overflow).coerceIn(0L, limit.toLong()).toInt()
         }
     }
 
     internal suspend fun followLayout(colors: HeatmapColors) {
         snapshotFlow { replay.layoutVersion to environment }.collectLatest { (_, environment) ->
             isLocating = true
+            if (!environment.isRenderable) return@collectLatest
             val points = locateTaps()
             notShown = data.taps.size - points.size
             heat = withContext(Dispatchers.Default) {

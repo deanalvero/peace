@@ -1,13 +1,12 @@
 package io.github.deanalvero.peace.internal
 
+import io.github.deanalvero.peace.core.Protocol
 import kotlin.jvm.JvmInline
 
 @JvmInline
 internal value class Scalar(val bits: Int) {
     val variable: Int?
-        get() = if ((bits and 0x7f800000) == 0x7f800000) {
-            (bits and 0x3fffff).takeIf { it != 0 }
-        } else null
+        get() = Protocol.variable(bits)
 
     companion object {
         val Zero = Scalar(0)

@@ -97,7 +97,7 @@ internal class ComponentProperties(private val player: Playback) {
         if (player.replay != null || depth >= 16 || read(owner, key) == value) return
         val pair = owner to key
         overrides[pair] = value
-        player.session?.changed(StateKind.Property, owner, value, key.toString())
+        player.record(StateKind.Property, owner, value, key.toString())
         for (lookup in lookups[pair].orEmpty()) player.publish(lookup.target, value)
         val sink = callbacks ?: return
         depth++

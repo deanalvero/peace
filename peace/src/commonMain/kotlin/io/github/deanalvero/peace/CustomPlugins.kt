@@ -38,6 +38,7 @@ public interface CustomPropertyReader {
 
 public interface CustomComposablePlugin<T : Any> {
     public val name: String
+    public val compositionKey: Any get() = this
     public val handlesClick: Boolean get() = false
     public val probeSize: DpSize? get() = null
 
@@ -100,7 +101,7 @@ public class CustomPluginRegistry private constructor(
             val candidates = entries[config].orEmpty()
             for (index in candidates.indices) {
                 val plugin = candidates[index]
-                val handled = key(index, plugin) {
+                val handled = key(index, plugin.compositionKey) {
                     val scope = if (plugin.handlesClick) component.clickOwner else component
                     plugin.renderIfSupported(scope, modifier)
                 }
@@ -109,7 +110,11 @@ public class CustomPluginRegistry private constructor(
         }
         val layout = modifier(false)
         CompositionLocalProvider(LocalCustomComponent provides component) {
-            if (fallback != null) fallback.Content(config, properties, layout, children) else Box(layout) { children() }
+            when {
+                fallback != null -> fallback.Content(config, properties, layout, children)
+                config.startsWith("peace:") -> Spacer(layout)
+                else -> Box(layout) { children() }
+            }
         }
     }
 }

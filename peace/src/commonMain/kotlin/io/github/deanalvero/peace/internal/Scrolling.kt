@@ -133,7 +133,9 @@ internal fun Renderer.SyncScroll(state: ScrollState, id: (SessionScope) -> Int) 
     LaunchedEffect(scope, state) {
         scope.sync(StateKind.Scroll, id(scope), read = { state.value }) { position ->
             snapshotFlow { state.maxValue }.collect { maximum ->
-                if (maximum != Int.MAX_VALUE) state.scrollTo(position as Int)
+                if (maximum != Int.MAX_VALUE && position is Int) {
+                    state.scrollTo(position.coerceIn(0, maximum))
+                }
             }
         }
     }

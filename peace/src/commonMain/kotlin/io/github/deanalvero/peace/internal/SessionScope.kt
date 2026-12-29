@@ -1,15 +1,23 @@
 package io.github.deanalvero.peace.internal
 
 import androidx.compose.ui.Modifier
+import io.github.deanalvero.peace.CoreDocument
+import io.github.deanalvero.peace.session.RecordedAction
 import io.github.deanalvero.peace.session.StateKind
 import io.github.deanalvero.peace.session.StateTarget
 
 internal interface PlayerSession {
+    fun beginAction(name: String): RecordedAction? = null
+
+    fun allowsDocument(document: CoreDocument): Boolean = true
+
     val positions: ComponentPositions
 
     fun observe(dark: Boolean): Modifier
 
     fun attach(player: Playback, scope: SessionScope)
+
+    fun detach(player: Playback, scope: SessionScope) = Unit
 
     fun changed(target: StateTarget, value: Any?, input: InputOptions? = null)
 
@@ -30,6 +38,10 @@ internal class SessionScope(
 
     fun attach(player: Playback) = session.attach(player, this)
 
+    fun detach(player: Playback) = session.detach(player, this)
+
+    fun beginAction(name: String): RecordedAction? = session.beginAction(name)
+
     fun restarted() = session.restarted()
 
     fun overflowed(id: Int, pixels: Int) = session.overflowed(StateTarget(StateKind.Scroll, id, scope = this.id), pixels)
@@ -45,6 +57,8 @@ internal class SessionScope(
 
     fun repeated(node: Node, index: Int) =
         SessionScope(session, child("${node.id}:$index"), components, origin(node) + index)
+
+    fun permits(document: CoreDocument): Boolean = session.allowsDocument(document)
 
     fun nested(node: Node, scene: Scene) =
         SessionScope(session, child(node.id.toString()), scene.components, origin(node))

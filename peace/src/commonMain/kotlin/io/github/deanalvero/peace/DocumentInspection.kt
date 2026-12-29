@@ -3,6 +3,7 @@ package io.github.deanalvero.peace
 import io.github.deanalvero.peace.internal.FontResource
 import io.github.deanalvero.peace.internal.Group
 import io.github.deanalvero.peace.internal.ImageSource
+import io.github.deanalvero.peace.internal.Layout
 import io.github.deanalvero.peace.internal.Op
 import io.github.deanalvero.peace.internal.Scalar
 import io.github.deanalvero.peace.internal.SoundResource
@@ -17,7 +18,8 @@ public data class RemoteComponentInfo(
     val layout: String,
     val parent: Int?,
     val contentIds: List<Int>,
-    val childCount: Int
+    val childCount: Int,
+    val config: String? = null
 )
 
 public data class RemoteVariableInfo(val name: String, val id: Int, val type: Int)
@@ -40,7 +42,10 @@ public fun CoreDocument.inspect(): DocumentInspection {
     val components = mutableListOf<RemoteComponentInfo>()
     fun collect(group: Group, parent: Int?) {
         for (node in group.children) {
-            components += RemoteComponentInfo(node.id, node.layout.name, parent, node.content.contentIds.toList(), node.content.children.size)
+            val config = if (node.layout == Layout.Custom) scene.defaults[node.dataId] as? String else null
+            components += RemoteComponentInfo(
+                node.id, node.layout.name, parent, node.content.contentIds.toList(), node.content.children.size, config
+            )
             collect(node.content, node.id)
         }
     }
@@ -99,6 +104,29 @@ public fun CoreDocument.Companion.preflight(
     })
 } catch (error: DocumentException) {
     CompatibilityReport(null, emptySet(), listOf(PlayerDiagnostic(DiagnosticKind.Decode, error.message.orEmpty(), error.offset)))
+}
+
+public fun CoreDocument.Companion.preflight(
+    bytes: ByteArray,
+    requiredComponents: Map<String, Int>,
+    installedComponents: Map<String, Int>,
+    available: Set<PlayerCapability> = setOf(PlayerCapability.Meshes, PlayerCapability.Graphics3D),
+    allowTextOnCircle: Boolean = false
+): CompatibilityReport {
+    val report = preflight(bytes, allowTextOnCircle, available + PlayerCapability.CustomComponents)
+    val info = report.inspection ?: return report
+    val custom = info.components.filter { it.layout == Layout.Custom.name }
+    val actual = custom.mapNotNull { it.config }.toSet()
+    val missing = requiredComponents.filter { (name, version) ->
+        name.isBlank() || version <= 0 || installedComponents[name] != version
+    }
+    if (actual == requiredComponents.keys && custom.none { it.config == null } && missing.isEmpty()) return report
+    return report.copy(
+        missing = report.missing + PlayerCapability.CustomComponents,
+        diagnostics = report.diagnostics + PlayerDiagnostic(
+            DiagnosticKind.Resource, "Missing or incompatible custom component contract"
+        )
+    )
 }
 
 public const val MaxDocumentBytes: Int = io.github.deanalvero.peace.core.Protocol.MaxBytes
